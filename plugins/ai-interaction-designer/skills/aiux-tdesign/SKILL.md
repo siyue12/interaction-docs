@@ -187,7 +187,7 @@ MCP 调用失败时：
 
 ### token 覆写登记
 
-根容器覆写 token 时，同步写进 `s4_global.tokenOverrides`：
+根容器覆写 token 时，同步写进根级的 `tokenOverrides`：
 
 ```json
 { "token": "--td-brand-color", "value": "#0052d9", "reason": "客户品牌蓝" }

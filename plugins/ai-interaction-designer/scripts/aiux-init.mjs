@@ -76,45 +76,63 @@ function parsePage(pair, index) {
 
 function starterSpec(page, profile) {
   const mobile = profile.id === 'mobile-vue';
-  const elements = mobile
+  const modules = mobile
     ? [
-        { name: '顶部导航', component: 'Navbar', anchor: 'page-root' },
-        { name: '状态图标', component: 'Icon', anchor: 'page-icon' },
-        { name: '信息列表', component: 'Cell', anchor: 'list-area' },
-        { name: '空态', component: 'Empty', anchor: 'page-empty' },
-        { name: '主操作', component: 'Button', anchor: 'page-primary-action' },
+        { no: '01', name: '顶部导航', type: '导航', desc: '待填写', component: 'Navbar', anchor: 'page-root' },
+        { no: '02', name: '状态图标', type: '只读信息', desc: '待填写', component: 'Icon', anchor: 'page-icon' },
+        { no: '03', name: '信息列表', type: '列表项', desc: '待填写', component: 'Cell', anchor: 'list-area' },
+        { no: '04', name: '空态', type: '反馈', desc: '待填写', component: 'Empty', anchor: 'page-empty' },
+        { no: '05', name: '主操作', type: '按钮', desc: '待填写', component: 'Button', anchor: 'page-primary-action' },
       ]
     : [
-        { name: '状态图标', component: 'Icon', anchor: 'page-icon' },
-        { name: '空态', component: 'Empty', anchor: 'page-empty' },
-        { name: '主操作', component: 'Button', anchor: 'page-primary-action' },
+        { no: '01', name: '状态图标', type: '只读信息', desc: '待填写', component: 'Icon', anchor: 'page-icon' },
+        { no: '02', name: '空态', type: '反馈', desc: '待填写', component: 'Empty', anchor: 'page-empty' },
+        { no: '03', name: '主操作', type: '按钮', desc: '待填写', component: 'Button', anchor: 'page-primary-action' },
       ];
-  const flows = mobile
-    ? {
-        main: [
-          { id: 'I-01', text: '示例：点击条目定位到信息列表', anchor: 'list-area' },
-          { id: 'I-02', text: '示例：点击条目定位到主操作', anchor: 'page-primary-action' },
-        ],
-        exception: [],
-      }
-    : {
-        main: [
-          { id: 'I-01', text: '示例：点击条目定位到空态区域', anchor: 'page-empty' },
-        ],
-        exception: [],
-      };
-  const actions = mobile
+  const events = mobile
     ? [
-        { name: '返回', feedback: '待填写', disabledWhen: '待填写' },
-        { name: '主操作', feedback: '待填写', disabledWhen: '待填写' },
+        {
+          no: 'PAGE-P01-01',
+          element: '信息列表',
+          trigger: '点击',
+          precondition: '待填写',
+          rule: '示例：点击条目定位到信息列表',
+          feedback: '待填写',
+          target: '待填写',
+          boundary: '待填写',
+          tracking: '【待确认：埋点方案】',
+          anchor: 'list-area',
+        },
+        {
+          no: 'PAGE-P01-02',
+          element: '主操作',
+          trigger: '点击',
+          precondition: '待填写',
+          rule: '示例：点击条目定位到主操作',
+          feedback: '待填写',
+          target: '待填写',
+          boundary: '待填写',
+          tracking: '【待确认：埋点方案】',
+          anchor: 'page-primary-action',
+        },
       ]
     : [
-        { name: '主操作', feedback: '待填写', disabledWhen: '待填写' },
-        { name: '示例操作', feedback: '待填写', disabledWhen: '待填写' },
+        {
+          no: 'PAGE-P01-01',
+          element: '空态区域',
+          trigger: '进入页面',
+          precondition: '待填写',
+          rule: '示例：点击条目定位到空态区域',
+          feedback: '待填写',
+          target: '待填写',
+          boundary: '待填写',
+          tracking: '【待确认：埋点方案】',
+          anchor: 'page-empty',
+        },
       ];
 
   return {
-    schema: 'aiux/spec@1',
+    schema: 'aiux/spec@2',
     page: { name: page.name, file: page.file },
     mcp: {
       package: 'tdesign-mcp-server',
@@ -128,44 +146,33 @@ function starterSpec(page, profile) {
       mobile ? '移动端空壳页：仅用于确认预览环境可用。' : '空壳页：仅用于确认预览环境可用。',
       '页面内容与交互说明尚未填写。',
     ],
-    s1_access: { roles: [], matrix: [], roleDiffs: ['未提供'] },
-    s2_ia: { position: '未提供', entries: [], exits: [] },
-    s3_page: {
+    meta: {
+      pageId: 'PAGE-P01',
+      module: '待填写',
+      version: '（新增）v0.1',
+      entry: '待填写',
+      precondition: '待填写',
       goal: '待填写',
-      elements,
-      flows,
-      states: {
-        default: '待填写',
-        loading: '待填写',
-        empty: '待填写',
-        error: '待填写',
-        noPermission: '待填写',
-        overLimit: '待填写',
-      },
-      fields: [],
-      actions,
+      relatedFlows: '待填写',
     },
-    s4_global: {
-      loading: '待填写',
-      motion: '待填写',
-      shortcuts: '待填写',
-      back: '待填写',
-      cache: '待填写',
-      tokenOverrides: [],
+    global: {
+      a1_timeNumberAmount: [],
+      a2_feedback: [],
+      a3_loadingDefault: [],
+      a4_components: [],
+      a5_hotspotAdaptation: [],
     },
-    s5_edge: {
-      network: '待填写',
-      concurrency: '待填写',
-      empty: '待填写',
-      timeout: '待填写',
-      duplicate: '待填写',
-    },
-    s6_tracking: { events: [] },
-    s7_i18n: {
-      languages: '待填写',
-      responsive: mobile ? '375 / 390 / 414 × 667 / 812 / 844；触摸目标 ≥ 44px' : '待填写',
-      a11y: '待填写',
-    },
+    modules,
+    events,
+    states: [
+      { name: '默认', suffix: '-D', trigger: '待填写', content: '待填写', actions: '待填写' },
+      { name: '加载中', suffix: '-L', trigger: '待填写', content: '待填写', actions: '待填写' },
+      { name: '空态', suffix: '-E', trigger: '待填写', content: '待填写', actions: '待填写' },
+      { name: '失败', suffix: '-F', trigger: '待填写', content: '待填写', actions: '待填写' },
+    ],
+    forms: [],
+    exceptions: [],
+    tokenOverrides: [],
     openQuestions: [
       { item: '填写本页交互说明后删除这条占位项', reason: 'other', owner: '设计' },
     ],

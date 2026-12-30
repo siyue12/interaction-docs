@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * aiux-export.mjs
- * 从页面内 #aiux-spec 生成逐页 Markdown 文档。md 是生成物，唯一事实源仍是页面 JSON。
+ * 从页面内 #aiux-spec 生成逐页 Markdown 文档（A 全局通用规范 + B 页面交互说明）。
+ * md 是生成物，唯一事实源仍是页面 JSON。
  *
  * 用法：
  *   node scripts/aiux-export.mjs [任务目录或页面文件] [--profile vue-next|mobile-vue] [--out docs]
@@ -9,11 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  EDGE_LABELS,
-  GLOBAL_LABELS,
-  I18N_LABELS,
+  GLOBAL_CATEGORIES,
   REASON_LABELS,
-  STATE_LABELS,
+  globalRows,
   listPages,
   mdTable,
   readSpecFromHtml,
@@ -60,113 +59,115 @@ function parseArgs(argv) {
   return options;
 }
 
-function bullets(items, empty = '未提供') {
-  if (!Array.isArray(items) || !items.length) return `${empty}\n`;
-  return items.map((x) => `- ${x}`).join('\n') + '\n';
-}
-
-function definition(pairs) {
-  return pairs.map(([k, v]) => `- **${k}**：${v && String(v).trim() ? v : '未填写'}`).join('\n') + '\n';
-}
-
-function flowTable(items) {
-  return mdTable(
-    ['ID', '交互', '锚点'],
-    (Array.isArray(items) ? items : []).map((x) => [x.id, x.text, x.anchor ? `#${x.anchor}` : '']),
-    '未填写'
-  );
-}
-
 const arr = (value) => (Array.isArray(value) ? value : []);
 
+function numbered(rows) {
+  return rows.map((row, index) => [index + 1, ...row]);
+}
+
 // ---------- 前端开发自检清单 ----------
-// 从每页七章 spec 提取前端可实现、可验证的条目，转成 checkbox；
-// 前端开发完对照自查：页面交互与样式是否和交互说明/设计稿一致。
+// 按交互文档结构（A 全局通用规范 A1–A5 + B 页面交互说明 元信息/1–5）逐节生成 checkbox；
+// 章节与表格列顺序和逐页 md 一致，无内容的 5/6 整节省略。
 
 function devChecklistForPage(spec, profile) {
   const title = spec.page && spec.page.name ? spec.page.name : '';
   const file = spec.page && spec.page.file ? spec.page.file : '';
-  const head = (text) => `### ${title}（\`${file}\`）\n\n${text}`;
-  const items = [];
-  const add = (text) => items.push(`- [ ] ${text}`);
-  const page = spec.s3_page || {};
+  const meta = spec.meta || {};
+  const lines = [];
+  const add = (text) => lines.push(`- [ ] ${text}`);
+  const note = (text) => lines.push(`- ${text}`);
+  const sub = (level, text) => {
+    lines.push('');
+    lines.push(`${'#'.repeat(level)} ${text}`);
+    lines.push('');
+  };
 
-  // 3.1 目标与入口
-  if (page.goal) add(`页面目标与入口与说明一致：${page.goal}`);
-
-  // 3.2 布局与元素清单
-  const elements = arr(page.elements);
-  for (const e of elements) {
-    add(`布局元素「${e.name}」使用 ${e.component || '指定组件'}${e.anchor ? `，锚点 data-aiux="${e.anchor}"` : ''}，位置与设计稿一致`);
+  // ---------- A. 全局通用规范 ----------
+  sub(4, 'A. 全局通用规范');
+  let globalCount = 0;
+  for (const cat of GLOBAL_CATEGORIES) {
+    const rows = globalRows(spec.global, cat);
+    if (!rows.length) continue;
+    globalCount += rows.length;
+    sub(5, `${cat.code}. ${cat.title}`);
+    for (const row of rows) {
+      add(`${row.first} · ${row.item}：${row.rule}（适用范围：${row.scope}）`);
+    }
+  }
+  if (!globalCount) {
+    lines.push('');
+    add('本页未填写全局通用规范（按 A1–A5 补充）');
   }
 
-  // 3.3 交互流程
-  const flows = page.flows || {};
-  for (const item of [...arr(flows.main), ...arr(flows.exception)]) {
-    add(`${item.id || ''} ${item.text || ''}${item.anchor ? `（验证锚点元素存在且行为一致：data-aiux="${item.anchor}"）` : ''}`.trim());
+  // ---------- B. 页面交互说明 ----------
+  sub(4, 'B. 页面交互说明');
+
+  sub(5, '页面元信息');
+  add(`页面编号 ${meta.pageId || '未填写'}；页面名称 ${title}；所属模块 ${meta.module || '未填写'}`);
+  add(`版本/变更：${meta.version || '未填写'}；入口：${meta.entry || '未填写'}`);
+  add(`前置条件：${meta.precondition || '未填写'}；页面目标：${meta.goal || '未填写'}；关联流程：${meta.relatedFlows || '未填写'}`);
+
+  const modules = arr(spec.modules);
+  const states = arr(spec.states);
+  const events = arr(spec.events);
+  const forms = arr(spec.forms);
+  const exceptions = arr(spec.exceptions);
+
+  sub(5, '1. 模块清单');
+  for (const mod of modules) {
+    add(`${mod.no || ''}「${mod.name || '未命名'}」（${mod.type || '未填类型'}）${mod.component ? `使用 ${mod.component}` : ''}${mod.anchor ? `，锚点 data-aiux="${mod.anchor}"` : ''}；${mod.desc || '未提供说明'}`);
   }
 
-  // 3.4 状态六态
-  const states = page.states || {};
-  for (const key of Object.keys(STATE_LABELS)) {
-    const v = states[key];
-    if (v) add(`${STATE_LABELS[key]}：${v}`);
+  sub(5, '2. 交互事件表');
+  for (const ev of events) {
+    add(`${ev.no || ''} ${ev.element || ''} · ${ev.trigger || ''}：${ev.rule || '未提供'}`);
+    note(`条件：${ev.precondition || '未提供'}｜反馈/动效：${ev.feedback || '未提供'}｜去向：${ev.target || '未提供'}｜异常/边界：${ev.boundary || '未提供'}｜埋点：${ev.tracking || '未提供'}${ev.anchor ? `｜锚点 data-aiux="${ev.anchor}"` : ''}`);
   }
 
-  // 3.5 字段与校验
-  for (const f of arr(page.fields)) {
-    const parts = [`字段「${f.name}」校验规则：${f.rule || '未提供'}`];
-    if (f.message) parts.push(`错误文案：「${f.message}」`);
-    add(parts.join('，'));
+  sub(5, '3. 状态清单');
+  for (const st of states) {
+    add(`${st.name || '未命名状态'}${st.suffix ? `（${st.suffix}）` : ''}：${st.trigger || '未提供'} → 展示：${st.content || '未提供'}；可操作：${st.actions || '未提供'}`);
   }
 
-  // 3.6 按钮与操作反馈
-  for (const a of arr(page.actions)) {
-    const parts = [`按钮「${a.name}」反馈：${a.feedback || '未提供'}`];
-    if (a.disabledWhen) parts.push(`禁用条件：${a.disabledWhen}`);
-    add(parts.join('，'));
+  if (forms.length) {
+    sub(5, '4. 表单与校验');
+    for (const f of forms) {
+      add(`字段「${f.field}」：${f.type}，${f.required === '是' ? '必填' : '选填'}；限制：${f.limit || '未提供'}；校验时机：${f.trigger || '未提供'}；错误提示：「${f.message || ''}」`);
+    }
   }
 
-  // 1 用户与权限
-  const matrix = arr(spec.s1_access?.matrix);
-  for (const m of matrix) {
-    add(`权限：角色「${m.role}」执行「${m.action}」${m.allowed === false || /否|不允许|禁止/.test(String(m.allowed)) ? '应被禁止/隐藏' : '应允许'}${m.note ? `（${m.note}）` : ''}`);
-  }
-  for (const diff of arr(spec.s1_access?.roleDiffs)) {
-    if (diff && diff !== '未提供') add(`角色差异：${diff}`);
+  if (exceptions.length) {
+    sub(5, '5. 异常与边界');
+    for (const ex of exceptions) {
+      add(`${ex.category || ''} · ${ex.scene || ''}：${ex.rule || '未提供'}`);
+    }
   }
 
-  // 4 全局交互规范
-  const g = spec.s4_global || {};
-  for (const key of Object.keys(GLOBAL_LABELS)) {
-    if (g[key]) add(`${GLOBAL_LABELS[key]}：${g[key]}`);
-  }
-  for (const t of arr(g.tokenOverrides)) {
-    add(`Token 覆写按登记值实现：${t.token} = ${t.value}${t.reason ? `（${t.reason}）` : ''}`);
-  }
-
-  // 5 边界与异常
-  const e5 = spec.s5_edge || {};
-  for (const key of Object.keys(EDGE_LABELS)) {
-    if (e5[key]) add(`边界·${EDGE_LABELS[key]}：${e5[key]}`);
+  const questions = arr(spec.openQuestions);
+  if (questions.length) {
+    sub(5, '待确认问题');
+    for (const q of questions) {
+      note(`【待确认】${q.item}（${REASON_LABELS[q.reason] || q.reason || ''}，转给 ${q.owner || '未指定'}）`);
+    }
   }
 
-  // 6 数据与埋点
-  for (const ev of arr(spec.s6_tracking?.events)) {
-    add(`埋点「${ev.name}」触发时机：${ev.trigger || '未提供'}${ev.fields && ev.fields.length ? `，字段：${ev.fields.join(', ')}` : ''}`);
+  const overrides = arr(spec.tokenOverrides);
+  if (overrides.length) {
+    sub(5, 'Token 覆写');
+    for (const t of overrides) {
+      add(`按登记值实现：${t.token} = ${t.value}${t.reason ? `（${t.reason}）` : ''}`);
+    }
   }
 
-  // 7 国际化与适配
-  const i18n = spec.s7_i18n || {};
-  for (const key of Object.keys(I18N_LABELS)) {
-    const v = i18n[key];
-    if (v && !/^不涉及/.test(String(v))) add(`${I18N_LABELS[key]}：${v}`);
+  const gaps = arr(spec.gaps);
+  if (gaps.length) {
+    sub(5, 'TDesign 缺口登记');
+    for (const g of gaps) {
+      note(`【缺口】${g.gap}：${g.why}（批准人：${g.approver || '未指定'}）`);
+    }
   }
 
-  // 无内容兜底
-  if (!items.length) items.push('- [ ] 本页暂无可自查条目（spec 七章均为空/未提供）');
-
-  return head(items.join('\n'));
+  return `### ${title}（\`${file}\`）\n${lines.join('\n')}`.replace(/\n{3,}/g, '\n\n');
 }
 
 function renderDevChecklist(pages, profile) {
@@ -175,9 +176,9 @@ function renderDevChecklist(pages, profile) {
   out.push('');
   out.push('# 前端开发自检清单');
   out.push('');
-  out.push(`> 用途：前端开发完成后，逐条对照自查页面的**交互行为、样式与交互说明/设计稿是否一致**。勾完再提测。`);
+  out.push('> 用途：前端开发完成后，逐条对照自查页面的**交互行为、样式与交互说明/设计稿是否一致**。勾完再提测。');
   out.push(`> 组件库：${profile.tdesignPackage}@${profile.tdesignVersion} ｜ Profile：${profile.id}（${profile.label}） ｜ 生成：${new Date().toLocaleString('zh-CN')}`);
-  out.push('> 来源：每页 `aiux-spec` 七章内容；「未提供」的条目表示对话未覆盖，实现前先与产品确认。');
+  out.push('> 来源：每页 `aiux-spec`，按交互文档结构逐节生成（A 全局通用规范 A1–A5 + B 页面交互说明 元信息/1–5）；「【待确认：…】」表示对话未覆盖，实现前先与产品确认。');
   out.push('');
   for (const p of pages) {
     out.push(devChecklistForPage(p.spec, profile));
@@ -188,132 +189,161 @@ function renderDevChecklist(pages, profile) {
 
 function renderMarkdown(page, spec, profile) {
   const out = [];
-  const title = spec.page && spec.page.name ? spec.page.name : path.basename(page.file, '.html');
+  const pageName = spec.page && spec.page.name ? spec.page.name : path.basename(page.file, '.html');
   const file = spec.page && spec.page.file ? spec.page.file : page.file;
+  const meta = spec.meta || {};
+  const pageId = meta.pageId || '未填写';
+
   out.push('<!-- 由页面内 aiux-spec 生成，直接编辑会被覆盖。改 JSON 才是正路。 -->');
   out.push('');
-  out.push(`# ${title} · 交互说明`);
-  out.push('');
   out.push(`> 页面：\`${file}\` ｜ 组件库：${profile.tdesignPackage}@${profile.tdesignVersion} ｜ 生成：${new Date().toLocaleString('zh-CN')}`);
-  out.push('> 由页面内 `aiux-spec` 生成；直接编辑会被覆盖。');
   out.push('');
 
-  out.push('## 页面摘要');
+  // ---------- A. 全局通用规范 ----------
+  out.push('# A. 全局通用规范');
   out.push('');
-  out.push(bullets(arr(spec.summary), '未填写'));
-  out.push('');
-
-  out.push('## 1 用户与权限');
-  out.push('');
-  out.push('### 角色定义');
-  out.push('');
-  out.push(mdTable(['角色', '说明'], arr(spec.s1_access?.roles).map((x) => [x.name, x.desc]), '未提供'));
-  out.push('### 权限矩阵');
-  out.push('');
-  out.push(mdTable(
-    ['角色', '操作', '是否允许', '备注'],
-    arr(spec.s1_access?.matrix).map((x) => [x.role, x.action, x.allowed, x.note || '']),
-    '未提供'
-  ));
-  out.push('### 本页角色差异');
-  out.push('');
-  out.push(bullets(arr(spec.s1_access?.roleDiffs), '未提供'));
-
-  out.push('## 2 信息架构');
-  out.push('');
-  out.push(`- **本页位置**：${spec.s2_ia?.position || '未填写'}`);
-  out.push('');
-  out.push('### 入口');
-  out.push('');
-  out.push(mdTable(['从哪来', '怎么来'], arr(spec.s2_ia?.entries).map((x) => [x.from, x.how]), '未提供'));
-  out.push('### 去向');
-  out.push('');
-  out.push(mdTable(['去哪里', '怎么去'], arr(spec.s2_ia?.exits).map((x) => [x.to, x.how]), '未提供'));
-
-  out.push('## 3 页面 / 模块详述');
-  out.push('');
-  out.push('### 3.1 页面目标与入口');
-  out.push('');
-  out.push(`${spec.s3_page?.goal || '未填写'}\n`);
-  out.push('### 3.2 布局与元素清单');
-  out.push('');
-  out.push(mdTable(
-    ['元素', 'TDesign 组件', '锚点'],
-    arr(spec.s3_page?.elements).map((x) => [x.name, x.component, x.anchor ? `#${x.anchor}` : '']),
-    '未填写'
-  ));
-  if (Array.isArray(spec.gaps) && spec.gaps.length) {
-    out.push('### TDesign 缺口登记');
+  for (const cat of GLOBAL_CATEGORIES) {
+    const rows = globalRows(spec.global, cat);
+    if (!rows.length) continue;
+    out.push(`## ${cat.code}. ${cat.title}`);
     out.push('');
-    out.push(mdTable(['缺口', '为何无法组合', '批准人'], spec.gaps.map((x) => [x.gap, x.why, x.approver]), '未提供'));
+    out.push(
+      mdTable(
+        ['序号', cat.firstLabel, '规则项', '规则内容', '适用范围'],
+        numbered(rows.map((r) => [r.first, r.item, r.rule, r.scope])),
+        '本模块不适用'
+      )
+    );
   }
-  out.push('### 3.3 交互流程');
-  out.push('');
-  out.push('#### 主流程');
-  out.push('');
-  out.push(flowTable(spec.s3_page?.flows?.main));
-  out.push('#### 异常流程');
-  out.push('');
-  out.push(flowTable(spec.s3_page?.flows?.exception));
 
-  out.push('### 3.4 状态设计');
+  // ---------- B. 页面交互说明 ----------
+  out.push('# B. 页面交互说明');
   out.push('');
-  out.push(mdTable(
-    ['状态', '设计'],
-    Object.keys(STATE_LABELS).map((key) => [STATE_LABELS[key], spec.s3_page?.states?.[key] || '']),
-    '未填写'
-  ));
-  out.push('### 3.5 字段与校验');
+  out.push(`## ${pageId} ${pageName}`);
   out.push('');
-  out.push(mdTable(
-    ['字段', '规则', '错误文案', '状态'],
-    arr(spec.s3_page?.fields).map((x) => [x.name, x.rule, x.message || '', x.status || '']),
-    '未提供'
-  ));
-  out.push('### 3.6 按钮与操作反馈');
-  out.push('');
-  out.push(mdTable(
-    ['操作', '反馈', '禁用条件'],
-    arr(spec.s3_page?.actions).map((x) => [x.name, x.feedback, x.disabledWhen || '']),
-    '未提供'
-  ));
 
-  out.push('## 4 全局交互规范');
+  out.push('### 页面元信息');
   out.push('');
-  out.push(definition(Object.keys(GLOBAL_LABELS).map((key) => [GLOBAL_LABELS[key], spec.s4_global?.[key]])));
-  out.push('### Token 覆写');
-  out.push('');
-  out.push(mdTable(
-    ['Token', '值', '原因'],
-    Array.isArray(spec.s4_global?.tokenOverrides) ? spec.s4_global.tokenOverrides.map((x) => [x.token, x.value, x.reason]) : [],
-    '无覆写'
-  ));
+  out.push(
+    mdTable(
+      ['序号', '字段', '内容'],
+      numbered([
+        ['页面编号', meta.pageId || '未填写'],
+        ['页面名称', pageName],
+        ['所属模块', meta.module || '未填写'],
+        ['版本/变更', meta.version || '未填写'],
+        ['入口', meta.entry || '未填写'],
+        ['前置条件', meta.precondition || '未填写'],
+        ['页面目标', meta.goal || '未填写'],
+        ['关联流程', meta.relatedFlows || '未填写'],
+      ]),
+      '未填写'
+    )
+  );
 
-  out.push('## 5 边界与异常');
-  out.push('');
-  out.push(definition(Object.keys(EDGE_LABELS).map((key) => [EDGE_LABELS[key], spec.s5_edge?.[key]])));
+  const modules = arr(spec.modules);
+  const states = arr(spec.states);
 
-  out.push('## 6 数据与埋点');
+  // 1. 模块清单
+  out.push('### 1. 模块清单');
   out.push('');
-  out.push(mdTable(
-    ['事件名', '触发时机', '上报字段'],
-    Array.isArray(spec.s6_tracking?.events) ? spec.s6_tracking.events.map((x) => [x.name, x.trigger, (x.fields || []).join(', ')]) : [],
-    '未提供'
-  ));
+  out.push(
+    mdTable(
+      ['序号', '编号', '模块/元素', '类型', '说明'],
+      numbered(
+        modules.map((m) => [
+          m.no,
+          m.name,
+          m.type,
+          m.component ? `${m.desc}（TDesign：${m.component}）` : m.desc,
+        ])
+      ),
+      '未填写'
+    )
+  );
 
-  out.push('## 7 国际化与适配');
+  // 2. 交互事件表
+  out.push('### 2. 交互事件表');
   out.push('');
-  out.push(definition(Object.keys(I18N_LABELS).map((key) => [I18N_LABELS[key], spec.s7_i18n?.[key]])));
+  out.push(
+    mdTable(
+      ['序号', '编号', '元素', '事件/触发', '前置条件', '交互规则', '反馈/动效', '去向', '异常/边界', '埋点'],
+      numbered(
+        arr(spec.events).map((e) => [
+          e.no,
+          e.element,
+          e.trigger,
+          e.precondition,
+          e.rule,
+          e.feedback,
+          e.target,
+          e.boundary,
+          e.tracking,
+        ])
+      ),
+      '未填写'
+    )
+  );
 
-  out.push('## 待确认');
+  // 3. 状态清单
+  out.push('### 3. 状态清单');
   out.push('');
-  out.push(mdTable(
-    ['待确认', '原因', '转给'],
-    Array.isArray(spec.openQuestions)
-      ? spec.openQuestions.map((x) => [x.item, REASON_LABELS[x.reason] || x.reason, x.owner])
-      : [],
-    '无待确认项'
-  ));
+  out.push(
+    mdTable(
+      ['序号', '状态', '触发条件', '展示内容', '可操作项'],
+      numbered(
+        states.map((s) => [
+          s.suffix ? `${s.name}（${s.suffix}）` : s.name,
+          s.trigger,
+          s.content,
+          s.actions,
+        ])
+      ),
+      '未填写'
+    )
+  );
+
+  // 4. 表单与校验：无表单时整节省略
+  const forms = arr(spec.forms);
+  if (forms.length) {
+    out.push('### 4. 表单与校验');
+    out.push('');
+    out.push(
+      mdTable(
+        ['序号', '字段', '类型', '必填', '限制', '校验时机', '错误提示'],
+        numbered(forms.map((f) => [f.field, f.type, f.required, f.limit, f.trigger, f.message])),
+        '未填写'
+      )
+    );
+  }
+
+  // 5. 异常与边界：无内容时整节省略
+  const exceptions = arr(spec.exceptions);
+  if (exceptions.length) {
+    out.push('### 5. 异常与边界');
+    out.push('');
+    out.push(
+      mdTable(
+        ['序号', '类别', '场景', '处理规则'],
+        numbered(exceptions.map((e) => [e.category, e.scene, e.rule])),
+        '未填写'
+      )
+    );
+  }
+
+  // 待确认问题（模板规则 10：列在末尾；不作为固定章节编号）
+  const questions = arr(spec.openQuestions);
+  if (questions.length) {
+    out.push('### 待确认问题');
+    out.push('');
+    out.push(
+      mdTable(
+        ['序号', '待确认问题', '原因', '转给'],
+        numbered(questions.map((q) => [q.item, REASON_LABELS[q.reason] || q.reason || '', q.owner || ''])),
+        '无'
+      )
+    );
+  }
   out.push('');
   return out.join('\n');
 }

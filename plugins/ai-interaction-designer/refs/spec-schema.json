@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "aiux/spec@1",
+  "$id": "aiux/spec@2",
   "title": "AIUX 单页交互说明",
-  "description": "页面内嵌 #aiux-spec 的唯一事实源。所有章节必须存在；不涉及的项写「不涉及：原因」，未提供的项写「未提供」，需要别人决策的项进 openQuestions。禁止留空。",
+  "description": "页面内嵌 #aiux-spec 的唯一事实源。按「A 全局通用规范 + B 页面交互说明」两部分组织：A 只含 A1–A5，B 固定章节 1–5 且无内容章节省略。缺信息写「【待确认：…】」，禁止留白、禁止编造。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,19 +10,19 @@
     "page",
     "mcp",
     "summary",
-    "s1_access",
-    "s2_ia",
-    "s3_page",
-    "s4_global",
-    "s5_edge",
-    "s6_tracking",
-    "s7_i18n",
+    "meta",
+    "global",
+    "modules",
+    "events",
+    "states",
+    "forms",
+    "exceptions",
     "openQuestions"
   ],
   "properties": {
     "schema": {
       "type": "string",
-      "const": "aiux/spec@1"
+      "const": "aiux/spec@2"
     },
     "page": {
       "type": "object",
@@ -59,223 +59,109 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "3–5 句页面摘要，抽屉顶部展示。"
     },
-    "s1_access": {
+    "meta": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["roles", "matrix", "roleDiffs"],
+      "required": ["pageId", "module", "version", "entry", "precondition", "goal", "relatedFlows"],
       "properties": {
-        "roles": {
+        "pageId": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*-P[0-9]{2}$", "description": "页面编号：模块代码-P两位序号，例如 ORD-P03" },
+        "module": { "type": "string", "minLength": 1, "description": "所属模块" },
+        "version": { "type": "string", "minLength": 1, "description": "版本/变更：如（新增）v1.0" },
+        "entry": { "type": "string", "minLength": 1, "description": "从哪些页面、按钮、推送进入" },
+        "precondition": { "type": "string", "minLength": 1, "description": "登录状态、角色权限、数据状态" },
+        "goal": { "type": "string", "minLength": 1, "description": "用户在这个页面要完成什么" },
+        "relatedFlows": { "type": "string", "minLength": 1, "description": "所属主流程/分支流程/异常流程" }
+      }
+    },
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["a1_timeNumberAmount", "a2_feedback", "a3_loadingDefault", "a4_components", "a5_hotspotAdaptation"],
+      "description": "A 全局通用规范，只含 A1–A5；不适用于本页的行删除。",
+      "properties": {
+        "a1_timeNumberAmount": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "desc"],
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "desc": { "type": "string", "minLength": 1 }
-            }
+          "items": { "$ref": "#/definitions/globalRow" },
+          "description": "A1. 时间、数字与金额"
+        },
+        "a2_feedback": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/globalRow" },
+          "description": "A2. 反馈与提示"
+        },
+        "a3_loadingDefault": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/globalRow" },
+          "description": "A3. 加载与缺省状态"
+        },
+        "a4_components": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/componentRow" },
+          "description": "A4. 组件交互规范"
+        },
+        "a5_hotspotAdaptation": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/globalRow" },
+          "description": "A5. 热区与适配"
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "description": "1. 模块清单，两位编号与页面模块一一对应",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["no", "name", "type", "desc"],
+        "properties": {
+          "no": { "type": "string", "pattern": "^[0-9]{2}$", "description": "两位编号，如 01" },
+          "name": { "type": "string", "minLength": 1 },
+          "type": {
+            "type": "string",
+            "enum": ["导航", "筛选", "列表项", "按钮", "输入", "选择", "弹窗", "浮层", "反馈", "加载", "只读信息"]
           },
-          "description": "只写用户提到或已存在的角色；未提及写空数组并在 roleDiffs 里写「未提供」。"
-        },
-        "matrix": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["role", "action", "allowed"],
-            "properties": {
-              "role": { "type": "string" },
-              "action": { "type": "string" },
-              "allowed": { "type": "string", "description": "允许 / 禁止 / 只读 / 未提供" },
-              "note": { "type": "string" }
-            }
-          }
-        },
-        "roleDiffs": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "本页的角色差异；没有就写「未提供」。"
+          "desc": { "type": "string", "minLength": 1, "description": "位置、内容、是否可点" },
+          "component": { "type": "string", "description": "可选，TDesign 组件名，必须来自 MCP 白名单" },
+          "anchor": { "type": "string", "description": "可选，对应元素上的 data-aiux" }
         }
       }
     },
-    "s2_ia": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["position", "entries", "exits"],
-      "properties": {
-        "position": { "type": "string", "description": "本页在功能地图中的位置；不知道写「未提供」。" },
-        "entries": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["from", "how"],
-            "properties": {
-              "from": { "type": "string" },
-              "how": { "type": "string" }
-            }
-          }
-        },
-        "exits": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["to", "how"],
-            "properties": {
-              "to": { "type": "string" },
-              "how": { "type": "string" }
-            }
-          }
-        }
-      }
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "description": "2. 交互事件表",
+      "items": { "$ref": "#/definitions/eventItem" }
     },
-    "s3_page": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["goal", "elements", "flows", "states", "fields", "actions"],
-      "properties": {
-        "goal": { "type": "string", "minLength": 1, "description": "这一页解决什么，从哪进来，一句话。" },
-        "elements": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "component"],
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "component": { "type": "string", "minLength": 1, "description": "TDesign 组件名，必须来自 MCP 白名单" },
-              "anchor": { "type": "string", "description": "可选，对应元素上的 data-aiux" }
-            }
-          }
-        },
-        "flows": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["main", "exception"],
-          "properties": {
-            "main": {
-              "type": "array",
-              "items": { "$ref": "#/definitions/flowItem" }
-            },
-            "exception": {
-              "type": "array",
-              "items": { "$ref": "#/definitions/flowItem" }
-            }
-          }
-        },
-        "states": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["default", "loading", "empty", "error", "noPermission", "overLimit"],
-          "properties": {
-            "default": { "type": "string", "minLength": 1 },
-            "loading": { "type": "string", "minLength": 1 },
-            "empty": { "type": "string", "minLength": 1 },
-            "error": { "type": "string", "minLength": 1 },
-            "noPermission": { "type": "string", "minLength": 1 },
-            "overLimit": { "type": "string", "minLength": 1 }
-          },
-          "description": "六态齐全。不涉及的写「不涉及：原因」，不能留白。"
-        },
-        "fields": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "rule"],
-            "properties": {
-              "name": { "type": "string" },
-              "rule": { "type": "string", "description": "必填/格式/长度等；只写对话里说过的，没说不许发明" },
-              "message": { "type": "string", "description": "错误提示文案，只写用户给过的" },
-              "status": { "type": "string", "description": "已确认 / 转产品确认 / 转前端确认" }
-            }
-          }
-        },
-        "actions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "feedback"],
-            "properties": {
-              "name": { "type": "string" },
-              "feedback": { "type": "string", "description": "hover / 点击 / 禁用 / 二次确认 / Toast" },
-              "disabledWhen": { "type": "string" }
-            }
-          }
-        }
-      }
+    "states": {
+      "type": "array",
+      "minItems": 4,
+      "description": "3. 状态清单；至少覆盖默认、加载中、空态、失败",
+      "items": { "$ref": "#/definitions/stateItem" }
     },
-    "s4_global": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["loading", "motion", "shortcuts", "back", "cache", "tokenOverrides"],
-      "properties": {
-        "loading": { "type": "string" },
-        "motion": { "type": "string" },
-        "shortcuts": { "type": "string" },
-        "back": { "type": "string" },
-        "cache": { "type": "string" },
-        "tokenOverrides": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["token", "value", "reason"],
-            "properties": {
-              "token": { "type": "string", "pattern": "^--td-" },
-              "value": { "type": "string" },
-              "reason": { "type": "string" }
-            }
-          },
-          "description": "本页根容器上覆写的 TDesign token，必须逐条登记。"
-        }
-      }
+    "forms": {
+      "type": "array",
+      "description": "4. 表单与校验；空数组表示无表单，导出时整节省略",
+      "items": { "$ref": "#/definitions/formItem" }
     },
-    "s5_edge": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["network", "concurrency", "empty", "timeout", "duplicate"],
-      "properties": {
-        "network": { "type": "string" },
-        "concurrency": { "type": "string" },
-        "empty": { "type": "string" },
-        "timeout": { "type": "string" },
-        "duplicate": { "type": "string" }
+    "exceptions": {
+      "type": "array",
+      "description": "5. 异常与边界；空数组表示无内容，导出时整节省略",
+      "items": { "$ref": "#/definitions/exceptionItem" }
+    },
+    "tokenOverrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "value", "reason"],
+        "properties": {
+          "token": { "type": "string", "pattern": "^--td-" },
+          "value": { "type": "string" },
+          "reason": { "type": "string" }
+        }
       },
-      "description": "有结论才写；没有结论写进 openQuestions。"
-    },
-    "s6_tracking": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["events"],
-      "properties": {
-        "events": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "trigger"],
-            "properties": {
-              "name": { "type": "string" },
-              "trigger": { "type": "string" },
-              "fields": { "type": "array", "items": { "type": "string" } }
-            }
-          },
-          "description": "只记用户给过的事件名；方案由产品与数据侧定。"
-        }
-      }
-    },
-    "s7_i18n": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["languages", "responsive", "a11y"],
-      "properties": {
-        "languages": { "type": "string" },
-        "responsive": { "type": "string" },
-        "a11y": { "type": "string" }
-      }
+      "description": "本页根容器上覆写的 TDesign token，必须逐条登记。"
     },
     "gaps": {
       "type": "array",
@@ -289,7 +175,7 @@
           "approver": { "type": "string" }
         }
       },
-      "description": "TDesign 缺口登记。已知缺口：无独立 Result 结果页，用 Empty + Typography + Button 组合。"
+      "description": "TDesign 缺口登记。已知缺口：桌面端无独立 Result 结果页，用 Empty + Typography + Button 组合；移动端有 t-result。"
     },
     "openQuestions": {
       "type": "array",
@@ -309,18 +195,81 @@
     }
   },
   "definitions": {
-    "flowItem": {
+    "globalRow": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "text", "anchor"],
+      "required": ["category", "item", "rule", "scope"],
       "properties": {
-        "id": { "type": "string", "pattern": "^I-[0-9]{2,}$", "description": "交互条目编号，例如 I-01" },
-        "text": { "type": "string", "minLength": 1 },
-        "anchor": { "type": "string", "minLength": 1, "description": "对应元素上的 data-aiux 值，不带 # 或选择器" },
-        "chapter": {
+        "category": { "type": "string", "minLength": 1, "description": "类别，如 时间 / 数字 / 金额 / Toast / Dialog / 加载中 / 热区 / 适配 / 动效" },
+        "item": { "type": "string", "minLength": 1, "description": "规则项" },
+        "rule": { "type": "string", "minLength": 1, "description": "规则内容，写具体条件与数值" },
+        "scope": { "type": "string", "minLength": 1, "description": "适用范围，如 全端 / 列表类 / 表单" }
+      }
+    },
+    "componentRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "item", "rule", "scope"],
+      "properties": {
+        "component": { "type": "string", "minLength": 1, "description": "组件名，如 按钮 / 输入框 / 弹窗" },
+        "item": { "type": "string", "minLength": 1 },
+        "rule": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "minLength": 1 }
+      }
+    },
+    "eventItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["no", "element", "trigger", "precondition", "rule", "feedback", "target", "boundary", "tracking", "anchor"],
+      "properties": {
+        "no": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*-P[0-9]{2}-[0-9]{2}$", "description": "事件编号：页面编号-两位序号，如 ORD-P03-01" },
+        "element": { "type": "string", "minLength": 1, "description": "元素名" },
+        "trigger": {
           "type": "string",
-          "description": "可选，归入抽屉里的分组，例如 3.3 主流程"
-        }
+          "enum": ["点击", "双击", "长按", "滑动", "输入", "失焦", "滚动", "下拉刷新", "上拉加载", "进入页面", "返回", "定时", "系统事件"]
+        },
+        "precondition": { "type": "string", "minLength": 1 },
+        "rule": { "type": "string", "minLength": 1, "description": "做什么 + 判断条件 + 数值阈值 + 防重复规则；文案写在这里或反馈里" },
+        "feedback": { "type": "string", "minLength": 1, "description": "Toast/弹窗/页面跳转/按钮态 + 具体时长" },
+        "target": { "type": "string", "minLength": 1, "description": "跳转到哪个页面或留在当前页" },
+        "boundary": { "type": "string", "minLength": 1, "description": "失败、超时、空、无权限、极限值、重复点击等处理" },
+        "tracking": { "type": "string", "minLength": 1, "description": "没有埋点方案写「【待确认：埋点方案】」，不编造事件名" },
+        "anchor": { "type": "string", "minLength": 1, "description": "对应元素上的 data-aiux 值，不带 # 或选择器；供抽屉点击定位高亮" }
+      }
+    },
+    "stateItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "trigger", "content", "actions"],
+      "properties": {
+        "name": { "type": "string", "enum": ["默认", "加载中", "空态", "失败", "无权限", "禁用"] },
+        "suffix": { "type": "string", "enum": ["-D", "-L", "-E", "-F", "-N"], "description": "默认-D、加载-L、空-E、失败-F、无权限-N" },
+        "trigger": { "type": "string", "minLength": 1 },
+        "content": { "type": "string", "minLength": 1, "description": "展示内容" },
+        "actions": { "type": "string", "minLength": 1, "description": "可操作项" }
+      }
+    },
+    "formItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "type", "required", "limit", "trigger", "message"],
+      "properties": {
+        "field": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "enum": ["输入框", "文本域", "选择器", "上传"] },
+        "required": { "type": "string", "enum": ["是", "否"] },
+        "limit": { "type": "string", "minLength": 1, "description": "必填、格式、长度、上限；必须可验证，如 最多 200 字、单张 ≤5MB" },
+        "trigger": { "type": "string", "minLength": 1, "description": "校验时机：失焦/提交/输入时" },
+        "message": { "type": "string", "minLength": 1, "description": "错误提示文案" }
+      }
+    },
+    "exceptionItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "scene", "rule"],
+      "properties": {
+        "category": { "type": "string", "enum": ["网络", "数据", "流程", "操作", "权限"] },
+        "scene": { "type": "string", "minLength": 1 },
+        "rule": { "type": "string", "minLength": 1 }
       }
     }
   }

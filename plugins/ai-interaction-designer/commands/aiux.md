@@ -1,5 +1,5 @@
 ---
-description: AI 交互设计师工作流入口：逐页生成 TDesign 桌面端/移动端高保真原型与七章交互说明
+description: AI 交互设计师工作流入口：逐页生成 TDesign 桌面端/移动端高保真原型与「全局通用规范 + 页面交互说明」
 argument-hint: "[桌面|移动] [页面范围，例如：订单列表、订单详情]"
 skills: aiux-flow
 ---
@@ -81,7 +81,7 @@ node "$PLUGIN_ROOT/scripts/aiux-init.mjs" .aiux \
 对每一页，按顺序做：
 
 1. **查 MCP**：`framework` 用 `$MCP_FRAMEWORK`；本页要用的组件逐个调 `get-component-docs`，图标调 `search-icon`。要改内部结构先调 `get-component-dom`。
-2. **写本页七章**：边聊边写进页面的 `#aiux-spec`。只写对话里出现的内容；空缺用 `未提供` / `不涉及：原因` / `转产品确认`，不许留白，不许写 `待填写`。`mcp.framework` 写 `$PROFILE`。
+2. **写本页交互说明**：按「A 全局通用规范 + B 页面交互说明」两部分大纲，边聊边写进页面的 `#aiux-spec`。只写对话里出现的内容；缺信息写 `【待确认：…】` 并进 `openQuestions`，不许留白，不许写 `待填写`。`mcp.framework` 写 `$PROFILE`。
 3. **生成本页 HTML**：只用当前 profile 的白名单组件和 `var(--td-*)`；给交互目标加 `data-aiux`；`mcp.checkedComponents` 补齐本页实际查过的组件。
 4. **链接锚点**：每条交互的 `anchor` 必须能在页面找到对应的 `data-aiux`。
 5. **单页校验**：
@@ -108,7 +108,7 @@ node "$PLUGIN_ROOT/scripts/aiux-export.mjs" .aiux
 
 - 全量校验 0 违规
 - 生成 `.aiux/docs/<page>.md`
-- 生成 `.aiux/docs/前端开发自检清单.md`（从七章 spec 提取，前端开发完对照自查交互与样式）
+- 生成 `.aiux/docs/前端开发自检清单.md`（从 A/B 两部分 spec 提取，前端开发完对照自查交互与样式）
 - 生成 `.aiux/自检清单.md`
 - 报告文件路径、警告、待确认项
 
