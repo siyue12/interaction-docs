@@ -1,6 +1,6 @@
 # AI 交互设计师 · ZCode 插件
 
-`/aiux`（中文别名 `/交互设计`、`/交互说明`，三者完全等价）：一边聊，一边把交互按七章大纲写进**每一页自己的**交互说明；页面用 TDesign 组件和 token 生成，双击就能在浏览器打开；交互条目可点击定位并高亮页面元素；全部页面完成后再由脚本产出前端自检清单，并一键起本地/局域网预览，最终回复同时给出 Local 与 Network 地址。
+`/aiux`（中文别名 `/交互设计`、`/交互说明`，三者完全等价）：一边聊，一边按「A 全局通用规范 + B 页面交互说明」两部分大纲把交互写进**每一页自己的**交互说明；页面用 TDesign 组件和 token 生成，双击就能在浏览器打开；交互条目可点击定位并高亮页面元素；全部页面完成后再由脚本产出前端自检清单，并一键起本地/局域网预览，最终回复同时给出 Local 与 Network 地址。
 
 支持两个端：桌面端 `tdesign-vue-next`，移动端 `tdesign-mobile-vue`。一个任务只选一个端。
 
@@ -62,7 +62,7 @@ MCP 启动器会优先使用系统 CA（`NODE_EXTRA_CA_CERTS` 指向 `/etc/ssl/c
 | 命令 | `commands/aiux.md` | `/aiux` 入口，固定链路与硬约束 |
 | 命令 | `commands/交互设计.md`、`commands/交互说明.md` | `/交互设计`、`/交互说明`，与 `/aiux` 完全等价的中文别名 |
 | 命令 | `commands/aiux-serve.md` | `/aiux-serve` 单独启动/重启预览服务 |
-| 技能 | `skills/aiux-flow/SKILL.md` | 七章大纲、记录口径、锚点约定 |
+| 技能 | `skills/aiux-flow/SKILL.md` | A 全局通用规范（A1–A5）与 B 页面交互说明（元信息 + 1–5）大纲、记录口径、锚点约定 |
 | 技能 | `skills/aiux-tdesign/SKILL.md` | 组件白名单、token、MCP 强制查询 |
 | 技能 | `skills/aiux-preview/SKILL.md` | 离线预览、页面骨架、排障 |
 | 技能 | `skills/aiux-serve/SKILL.md` | 交付预览协议：识别项目、0.0.0.0、Local/Network、HTTP 验证、失败排查 |
@@ -163,17 +163,17 @@ node "$PLUGIN_ROOT/scripts/aiux-serve.mjs" .aiux --json
 
 | # | 检查 | 失败条件 |
 |---|---|---|
-| 1 | spec 完整性 | 缺章节、`summary` 为空、必填对象缺失 |
-| 2 | 交互条目 | 缺 `id` / `text` / `anchor`，或 `id` 重复 |
+| 1 | spec 完整性 | 缺章节（`meta` / `global` A1–A5 / `modules` / `events` / `states` / `forms` / `exceptions`）、`summary` 为空、必填字段缺失、编号格式错误 |
+| 2 | 交互事件表 | 缺 `no` / `element` / `trigger` / `precondition` / `rule` / `feedback` / `target` / `boundary` / `tracking` / `anchor`，`no` 重复、格式错、与页面编号不一致，或 `trigger` 不在枚举 |
 | 3 | 锚点可达 | 页面找不到对应 `data-aiux`，或 anchor 写成选择器 |
-| 4 | 状态六态 | 任一状态为空 |
+| 4 | 状态清单 | 缺默认/加载中/空态/失败任一状态；状态名、后缀不在枚举；触发条件/展示内容/可操作项为空 |
 | 5 | 裸控件 | 原生 `<button>` `<input>` `<select>` `<textarea>` `<table>` |
 | 6 | 组件白名单 | `t-*` 不在白名单；使用 `public: false` 内部标签会警告 |
 | 7 | CSS 变量 | 颜色/字号/圆角/阴影/边框出现硬编码；`--td-*` 不在 token 清单；`!important` 归到第 9 条 |
 | 8 | 图标名 | `t-icon` 的 `name` 不在当前 profile 的 `td-icons.json`；动态 name；缺 sprite |
 | 9 | 强制覆写 | 页面自写样式出现 `!important` |
 | 10 | MCP 追溯 | `mcp.checkedComponents` 未覆盖页面实际用到的组件 family；`mcp.framework` 与任务 profile 不一致 |
-| 11 | 占位内容 | `待填写` / `待生成` / `空壳页` / `英文待办占位词` / `TBD` |
+| 11 | 占位与模糊写法 | `待填写` / `待生成` / `空壳页` / `英文待办占位词` / `TBD`；`同上` / `同前` 与「适当/合理/较快/一段时间」会警告 |
 | 12 | 运行依赖 | 缺 panel JS/CSS、TDesign JS/CSS、`type="module"`、裸 import；fetch/XHR 警告 |
 
 `vendor/` 与插件自带的 `aiux-panel.js/css` 不参与扫描，只扫页面作者写的部分。桌面端和移动端分别使用 `refs/` 与 `refs/mobile-vue/` 的白名单、token 和图标清单；混用会报错。
@@ -205,8 +205,8 @@ node "$PLUGIN_ROOT/scripts/aiux-serve.mjs" .aiux --json
 ## 面板行为
 
 - 右下角圆形按钮「交互」，无角标、无进度、无状态。
-- 抽屉四段：页面摘要、可点击交互条目、七章正文、待确认项。
-- 点击条目：平滑滚动到 `[data-aiux="..."]`，加 1.5 秒 `var(--td-brand-color)` 描边。
+- 抽屉四段：页面摘要、可点击交互事件、交互说明正文（A 全局通用规范 + B 页面交互说明）、待确认项。
+- 点击事件条目：平滑滚动到 `[data-aiux="..."]`，加 1.5 秒 `var(--td-brand-color)` 描边。
 - 找不到元素：条目内提示「未绑定元素」，不滚动，校验失败。
 - Esc / 遮罩 / 关闭按钮均可关闭；Tab 焦点在抽屉内循环。
 - 移动端窄屏下抽屉铺满宽度；桌面端和移动端共用同一个面板，不需要每页各写一套。

@@ -6,27 +6,28 @@
 (function () {
   'use strict';
 
-  var STATE_LABELS = {
-    default: '默认态',
-    loading: '加载中',
-    empty: '空数据',
-    error: '错误',
-    noPermission: '无权限',
-    overLimit: '超限'
-  };
-  var EDGE_LABELS = {
-    network: '网络异常',
-    concurrency: '并发操作',
-    empty: '数据为空',
-    timeout: '超时',
-    duplicate: '重复提交'
-  };
-  var GLOBAL_LABELS = {
-    loading: '加载与反馈',
-    motion: '动效',
-    shortcuts: '快捷键',
-    back: '返回与中断',
-    cache: '刷新与缓存'
+  var META_FIELDS = [
+    ['pageId', '页面编号'],
+    ['module', '所属模块'],
+    ['version', '版本/变更'],
+    ['entry', '入口'],
+    ['precondition', '前置条件'],
+    ['goal', '页面目标'],
+    ['relatedFlows', '关联流程']
+  ];
+  var GLOBAL_CATEGORIES = [
+    { key: 'a1_timeNumberAmount', code: 'A1', title: '时间、数字与金额', firstKey: 'category', firstLabel: '类别' },
+    { key: 'a2_feedback', code: 'A2', title: '反馈与提示', firstKey: 'category', firstLabel: '类别' },
+    { key: 'a3_loadingDefault', code: 'A3', title: '加载与缺省状态', firstKey: 'category', firstLabel: '类别' },
+    { key: 'a4_components', code: 'A4', title: '组件交互规范', firstKey: 'component', firstLabel: '组件' },
+    { key: 'a5_hotspotAdaptation', code: 'A5', title: '热区与适配', firstKey: 'category', firstLabel: '类别' }
+  ];
+  var REASON_LABELS = {
+    'conversation-missing': '对话未提供',
+    'business-rule': '业务规则',
+    'api-dependent': '依赖接口',
+    'visual-decision': '视觉取舍',
+    other: '其他'
   };
   var REDUCE_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -199,15 +200,16 @@
     var missing = !isFilled(item.anchor);
     var btn = el('button', 'aiux-flow');
     btn.type = 'button';
-    btn.setAttribute('data-aiux-flow-id', item.id || '');
+    btn.setAttribute('data-aiux-flow-id', item.no || '');
     if (missing) btn.classList.add('aiux-is-missing');
 
     var top = el('span', 'aiux-flow-top');
-    top.appendChild(el('span', 'aiux-flow-id', isFilled(item.id) ? item.id : '缺 ID'));
+    top.appendChild(el('span', 'aiux-flow-id', isFilled(item.no) ? item.no : '缺编号'));
     top.appendChild(el('span', 'aiux-flow-anchor', missing ? '缺锚点' : '#' + item.anchor));
     if (groupLabel) top.appendChild(el('span', 'aiux-flow-group', groupLabel));
     btn.appendChild(top);
-    btn.appendChild(el('span', 'aiux-flow-text', display(item.text)));
+    var text = [item.element, item.rule].filter(isFilled).join('：');
+    btn.appendChild(el('span', 'aiux-flow-text', display(text)));
 
     btn.addEventListener('click', function () {
       locate(item.anchor, btn);
@@ -216,24 +218,14 @@
     return btn;
   }
 
-  function flowsSection(flows) {
-    var sec = section('交互条目', 'aiux-interactions');
-    var main = flows && flows.main ? flows.main : [];
-    var exception = flows && flows.exception ? flows.exception : [];
-
-    function group(label, items) {
-      var g = el('div', 'aiux-flow-group-block');
-      g.appendChild(el('h4', 'aiux-flow-group-title', label + '（' + items.length + '）'));
-      if (!items.length) {
-        g.appendChild(el('p', 'aiux-p aiux-muted', '未填写'));
-        return g;
-      }
-      items.forEach(function (item) { g.appendChild(flowButton(item, label)); });
-      return g;
+  function eventsSection(events) {
+    var sec = section('交互事件', 'aiux-interactions');
+    var list = events || [];
+    if (!list.length) {
+      sec.appendChild(el('p', 'aiux-p aiux-muted', '未填写'));
+      return sec;
     }
-
-    sec.appendChild(group('主流程', main));
-    sec.appendChild(group('异常流程', exception));
+    list.forEach(function (item) { sec.appendChild(flowButton(item)); });
     return sec;
   }
 
@@ -276,7 +268,7 @@
     else itemNode.appendChild(el('span', 'aiux-flow-missing', message));
   }
 
-  // ---------- 七章 ----------
+  // ---------- A 全局通用规范 / B 页面交互说明 ----------
   function chapter(titleText, contentNode) {
     var details = el('details', 'aiux-chapter');
     details.open = true;
@@ -288,159 +280,115 @@
     return details;
   }
 
-  function accessChapter(data) {
+  function globalChapter(data) {
+    var g = data || {};
     var wrap = el('div');
-    var d = data || {};
-    var roles = d.roles || [];
-    var roleBox = el('div', 'aiux-role-list');
-    if (!roles.length) {
-      roleBox.appendChild(el('p', 'aiux-p aiux-muted', '未提供'));
-    } else {
-      roles.forEach(function (r) {
-        var card = el('div', 'aiux-role');
-        card.appendChild(el('div', 'aiux-role-name', display(r.name)));
-        card.appendChild(el('div', 'aiux-role-desc', display(r.desc)));
-        roleBox.appendChild(card);
-      });
-    }
-    wrap.appendChild(el('h4', 'aiux-sub-title', '角色定义'));
-    wrap.appendChild(roleBox);
-    wrap.appendChild(el('h4', 'aiux-sub-title', '权限矩阵'));
-    wrap.appendChild(table(
-      ['角色', '操作', '是否允许', '备注'],
-      (d.matrix || []).map(function (m) { return [m.role, m.action, m.allowed, m.note || '']; }),
-      '未提供'
-    ));
-    wrap.appendChild(el('h4', 'aiux-sub-title', '本页角色差异'));
-    wrap.appendChild(bulletList(d.roleDiffs, '未提供'));
+    GLOBAL_CATEGORIES.forEach(function (cat) {
+      var rows = g[cat.key] || [];
+      if (!rows.length) return;
+      wrap.appendChild(el('h4', 'aiux-sub-title', cat.code + '. ' + cat.title));
+      wrap.appendChild(table(
+        ['序号', cat.firstLabel, '规则项', '规则内容', '适用范围'],
+        rows.map(function (r, i) {
+          return [String(i + 1), r[cat.firstKey], r.item, r.rule, r.scope];
+        }),
+        '本模块不适用'
+      ));
+    });
     return wrap;
   }
 
-  function iaChapter(data) {
+  function pageSpecChapter(specData) {
     var wrap = el('div');
-    var d = data || {};
-    wrap.appendChild(el('h4', 'aiux-sub-title', '本页位置'));
-    wrap.appendChild(paragraph(d.position));
-    wrap.appendChild(el('h4', 'aiux-sub-title', '入口'));
-    wrap.appendChild(table(
-      ['从哪来', '怎么来'],
-      (d.entries || []).map(function (x) { return [x.from, x.how]; }),
-      '未提供'
-    ));
-    wrap.appendChild(el('h4', 'aiux-sub-title', '去向'));
-    wrap.appendChild(table(
-      ['去哪里', '怎么去'],
-      (d.exits || []).map(function (x) { return [x.to, x.how]; }),
-      '未提供'
-    ));
-    return wrap;
-  }
+    var s = specData || {};
+    var meta = s.meta || {};
+    var page = s.page || {};
 
-  function pageChapter(page) {
-    var wrap = el('div');
-    var d = page || {};
-
-    wrap.appendChild(el('h4', 'aiux-sub-title', '3.1 页面目标与入口'));
-    wrap.appendChild(paragraph(d.goal));
-
-    wrap.appendChild(el('h4', 'aiux-sub-title', '3.2 布局与元素清单'));
+    wrap.appendChild(el('h4', 'aiux-sub-title', '页面元信息'));
+    var metaRows = [
+      ['页面编号', display(meta.pageId)],
+      ['页面名称', display(page.name)]
+    ];
+    META_FIELDS.forEach(function (f) {
+      if (f[0] === 'pageId') return;
+      metaRows.push([f[1], display(meta[f[0]])]);
+    });
     wrap.appendChild(table(
-      ['元素', 'TDesign 组件', '锚点'],
-      (d.elements || []).map(function (e) { return [e.name, e.component, e.anchor ? '#' + e.anchor : '']; }),
+      ['序号', '字段', '内容'],
+      metaRows.map(function (r, i) { return [String(i + 1)].concat(r); }),
       '未填写'
     ));
 
-    if (spec.gaps && spec.gaps.length) {
-      wrap.appendChild(el('h4', 'aiux-sub-title', 'TDesign 缺口登记'));
-      wrap.appendChild(table(
-        ['缺口', '为何无法用现有组件组合', '批准人'],
-        spec.gaps.map(function (g) { return [g.gap, g.why, g.approver]; }),
-        '未提供'
-      ));
-    }
+    var modules = s.modules || [];
+    var states = s.states || [];
 
-    wrap.appendChild(el('h4', 'aiux-sub-title', '3.3 交互流程'));
-    var flows = d.flows || { main: [], exception: [] };
-    ['main', 'exception'].forEach(function (key) {
-      var label = key === 'main' ? '主流程' : '异常流程';
-      var list = flows[key] || [];
-      wrap.appendChild(el('h5', 'aiux-sub-sub-title', label));
-      if (!list.length) {
-        wrap.appendChild(el('p', 'aiux-p aiux-muted', '未填写'));
-      } else {
-        var listWrap = el('div', 'aiux-flow-inline');
-        list.forEach(function (item) { listWrap.appendChild(flowButton(item, label)); });
-        wrap.appendChild(listWrap);
-      }
-    });
-
-    wrap.appendChild(el('h4', 'aiux-sub-title', '3.4 状态设计'));
-    var states = d.states || {};
+    wrap.appendChild(el('h4', 'aiux-sub-title', '1. 模块清单'));
     wrap.appendChild(table(
-      ['状态', '设计'],
-      Object.keys(STATE_LABELS).map(function (key) {
-        return [STATE_LABELS[key], isFilled(states[key]) ? states[key] : addMissing(el('span', null, '未填写'))];
+      ['序号', '编号', '模块/元素', '类型', '说明'],
+      modules.map(function (m, i) {
+        return [String(i + 1), m.no, m.name, m.type, m.component ? (m.desc + '（TDesign：' + m.component + '）') : m.desc];
       }),
       '未填写'
     ));
 
-    wrap.appendChild(el('h4', 'aiux-sub-title', '3.5 字段与校验'));
+    wrap.appendChild(el('h4', 'aiux-sub-title', '2. 交互事件表'));
     wrap.appendChild(table(
-      ['字段', '规则', '错误文案', '状态'],
-      (d.fields || []).map(function (f) { return [f.name, f.rule, f.message || '', f.status || '']; }),
-      '未提供'
+      ['序号', '编号', '元素', '事件/触发', '前置条件', '交互规则', '反馈/动效', '去向', '异常/边界', '埋点'],
+      (s.events || []).map(function (e, i) {
+        return [String(i + 1), e.no, e.element, e.trigger, e.precondition, e.rule, e.feedback, e.target, e.boundary, e.tracking];
+      }),
+      '未填写'
     ));
 
-    wrap.appendChild(el('h4', 'aiux-sub-title', '3.6 按钮与操作反馈'));
+    wrap.appendChild(el('h4', 'aiux-sub-title', '3. 状态清单'));
     wrap.appendChild(table(
-      ['操作', '反馈', '禁用条件'],
-      (d.actions || []).map(function (a) { return [a.name, a.feedback, a.disabledWhen || '']; }),
-      '未提供'
+      ['序号', '状态', '触发条件', '展示内容', '可操作项'],
+      states.map(function (st, i) {
+        return [String(i + 1), st.suffix ? (st.name + '（' + st.suffix + '）') : st.name, st.trigger, st.content, st.actions];
+      }),
+      '未填写'
     ));
+
+    var forms = s.forms || [];
+    if (forms.length) {
+      wrap.appendChild(el('h4', 'aiux-sub-title', '4. 表单与校验'));
+      wrap.appendChild(table(
+        ['序号', '字段', '类型', '必填', '限制', '校验时机', '错误提示'],
+        forms.map(function (f, i) { return [String(i + 1), f.field, f.type, f.required, f.limit, f.trigger, f.message]; }),
+        '未填写'
+      ));
+    }
+
+    var exceptions = s.exceptions || [];
+    if (exceptions.length) {
+      wrap.appendChild(el('h4', 'aiux-sub-title', '5. 异常与边界'));
+      wrap.appendChild(table(
+        ['序号', '类别', '场景', '处理规则'],
+        exceptions.map(function (ex, i) { return [String(i + 1), ex.category, ex.scene, ex.rule]; }),
+        '未填写'
+      ));
+    }
+
+    var gaps = s.gaps || [];
+    if (gaps.length) {
+      wrap.appendChild(el('h4', 'aiux-sub-title', 'TDesign 缺口登记'));
+      wrap.appendChild(table(
+        ['缺口', '为何无法用现有组件组合', '批准人'],
+        gaps.map(function (g) { return [g.gap, g.why, g.approver]; }),
+        '未提供'
+      ));
+    }
+
+    var overrides = s.tokenOverrides || [];
+    if (overrides.length) {
+      wrap.appendChild(el('h4', 'aiux-sub-title', 'Token 覆写'));
+      wrap.appendChild(table(
+        ['Token', '值', '原因'],
+        overrides.map(function (x) { return [x.token, x.value, x.reason]; }),
+        '无覆写'
+      ));
+    }
     return wrap;
-  }
-
-  function globalChapter(data) {
-    var d = data || {};
-    var pairs = Object.keys(GLOBAL_LABELS).map(function (key) {
-      return [GLOBAL_LABELS[key], d[key]];
-    });
-    var wrap = el('div');
-    wrap.appendChild(definitionList(pairs));
-    wrap.appendChild(el('h4', 'aiux-sub-title', 'Token 覆写'));
-    wrap.appendChild(table(
-      ['Token', '值', '原因'],
-      (d.tokenOverrides || []).map(function (x) { return [x.token, x.value, x.reason]; }),
-      '无覆写'
-    ));
-    return wrap;
-  }
-
-  function edgeChapter(data) {
-    var d = data || {};
-    return definitionList(Object.keys(EDGE_LABELS).map(function (key) {
-      return [EDGE_LABELS[key], d[key]];
-    }));
-  }
-
-  function trackingChapter(data) {
-    var d = data || {};
-    var wrap = el('div');
-    wrap.appendChild(table(
-      ['事件名', '触发时机', '上报字段'],
-      (d.events || []).map(function (e) { return [e.name, e.trigger, (e.fields || []).join(', ')]; }),
-      '未提供'
-    ));
-    return wrap;
-  }
-
-  function i18nChapter(data) {
-    var d = data || {};
-    return definitionList([
-      ['多语言', d.languages],
-      ['分辨率 / 响应式', d.responsive],
-      ['无障碍', d.a11y]
-    ]);
   }
 
   // ---------- 渲染抽屉内容 ----------
@@ -458,19 +406,14 @@
     }
     body.appendChild(summary);
 
-    // 2. 可点击的交互条目
-    body.appendChild(flowsSection(spec.s3_page && spec.s3_page.flows));
+    // 2. 可点击的交互事件
+    body.appendChild(eventsSection(spec.events));
 
-    // 3. 七章正文
+    // 3. A 全局通用规范 + B 页面交互说明
     var chapters = el('div', 'aiux-chapters');
-    chapters.appendChild(el('h2', 'aiux-body-title', '七章正文'));
-    chapters.appendChild(chapter('1 用户与权限', accessChapter(spec.s1_access)));
-    chapters.appendChild(chapter('2 信息架构', iaChapter(spec.s2_ia)));
-    chapters.appendChild(chapter('3 页面 / 模块详述', pageChapter(spec.s3_page)));
-    chapters.appendChild(chapter('4 全局交互规范', globalChapter(spec.s4_global)));
-    chapters.appendChild(chapter('5 边界与异常', edgeChapter(spec.s5_edge)));
-    chapters.appendChild(chapter('6 数据与埋点', trackingChapter(spec.s6_tracking)));
-    chapters.appendChild(chapter('7 国际化与适配', i18nChapter(spec.s7_i18n)));
+    chapters.appendChild(el('h2', 'aiux-body-title', '交互说明正文'));
+    chapters.appendChild(chapter('A. 全局通用规范', globalChapter(spec.global)));
+    chapters.appendChild(chapter('B. 页面交互说明', pageSpecChapter(spec)));
     body.appendChild(chapters);
 
     // 4. 待确认项
@@ -482,13 +425,7 @@
       var qTable = table(
         ['待确认', '原因', '转给'],
         items.map(function (q) {
-          return [q.item, {
-            'conversation-missing': '对话未提供',
-            'business-rule': '业务规则',
-            'api-dependent': '依赖接口',
-            'visual-decision': '视觉取舍',
-            other: '其他'
-          }[q.reason] || q.reason, q.owner];
+          return [q.item, REASON_LABELS[q.reason] || q.reason, q.owner];
         }),
         '无待确认项'
       );

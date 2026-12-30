@@ -6,36 +6,50 @@ export const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_ROOT = path.resolve(__dirname, '../..');
 export const REFS_DIR = path.join(PLUGIN_ROOT, 'refs');
 
-export const STATE_LABELS = {
-  default: '默认态',
-  loading: '加载中',
-  empty: '空数据',
-  error: '错误',
-  noPermission: '无权限',
-  overLimit: '超限',
-};
+export const META_FIELDS = [
+  { key: 'pageId', label: '页面编号' },
+  { key: 'module', label: '所属模块' },
+  { key: 'version', label: '版本/变更' },
+  { key: 'entry', label: '入口' },
+  { key: 'precondition', label: '前置条件' },
+  { key: 'goal', label: '页面目标' },
+  { key: 'relatedFlows', label: '关联流程' },
+];
 
-export const EDGE_LABELS = {
-  network: '网络异常',
-  concurrency: '并发操作',
-  empty: '数据为空',
-  timeout: '超时',
-  duplicate: '重复提交',
-};
+// A 全局通用规范：只含 A1–A5，固定分类不可改名。
+export const GLOBAL_CATEGORIES = [
+  { key: 'a1_timeNumberAmount', code: 'A1', title: '时间、数字与金额', firstKey: 'category', firstLabel: '类别' },
+  { key: 'a2_feedback', code: 'A2', title: '反馈与提示', firstKey: 'category', firstLabel: '类别' },
+  { key: 'a3_loadingDefault', code: 'A3', title: '加载与缺省状态', firstKey: 'category', firstLabel: '类别' },
+  { key: 'a4_components', code: 'A4', title: '组件交互规范', firstKey: 'component', firstLabel: '组件' },
+  { key: 'a5_hotspotAdaptation', code: 'A5', title: '热区与适配', firstKey: 'category', firstLabel: '类别' },
+];
 
-export const GLOBAL_LABELS = {
-  loading: '加载与反馈',
-  motion: '动效',
-  shortcuts: '快捷键',
-  back: '返回与中断',
-  cache: '刷新与缓存',
-};
+export const MODULE_TYPES = ['导航', '筛选', '列表项', '按钮', '输入', '选择', '弹窗', '浮层', '反馈', '加载', '只读信息'];
 
-export const I18N_LABELS = {
-  languages: '多语言',
-  responsive: '分辨率 / 响应式',
-  a11y: '无障碍',
-};
+export const EVENT_TRIGGERS = [
+  '点击', '双击', '长按', '滑动', '输入', '失焦', '滚动', '下拉刷新', '上拉加载', '进入页面', '返回', '定时', '系统事件',
+];
+
+export const STATE_NAMES = ['默认', '加载中', '空态', '失败', '无权限', '禁用'];
+export const REQUIRED_STATES = ['默认', '加载中', '空态', '失败'];
+export const STATE_SUFFIX = { 默认: '-D', 加载中: '-L', 空态: '-E', 失败: '-F', 无权限: '-N' };
+
+export const FORM_TYPES = ['输入框', '文本域', '选择器', '上传'];
+export const EXCEPTION_CATEGORIES = ['网络', '数据', '流程', '操作', '权限'];
+
+export function globalRows(global, category) {
+  const rows = global && Array.isArray(global[category.key]) ? global[category.key] : [];
+  return rows
+    .filter((row) => row && typeof row === 'object')
+    .map((row, index) => ({
+      no: index + 1,
+      first: row[category.firstKey] || '',
+      item: row.item || '',
+      rule: row.rule || '',
+      scope: row.scope || '',
+    }));
+}
 
 export const REASON_LABELS = {
   'conversation-missing': '对话未提供',

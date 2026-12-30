@@ -11,13 +11,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  EDGE_LABELS,
-  GLOBAL_LABELS,
-  I18N_LABELS,
+  EVENT_TRIGGERS,
+  EXCEPTION_CATEGORIES,
+  FORM_TYPES,
+  GLOBAL_CATEGORIES,
+  META_FIELDS,
+  MODULE_TYPES,
   PLUGIN_ROOT,
   REASON_LABELS,
-  STATE_LABELS,
+  REQUIRED_STATES,
+  STATE_NAMES,
+  STATE_SUFFIX,
   flattenStrings,
+  globalRows,
   lineAt,
   listPages,
   loadRefs,
@@ -61,15 +67,17 @@ const REQUIRED_SECTIONS = [
   'page',
   'mcp',
   'summary',
-  's1_access',
-  's2_ia',
-  's3_page',
-  's4_global',
-  's5_edge',
-  's6_tracking',
-  's7_i18n',
+  'meta',
+  'global',
+  'modules',
+  'events',
+  'states',
+  'forms',
+  'exceptions',
   'openQuestions',
 ];
+const PAGE_ID_RE = /^[A-Z][A-Z0-9]*-P\d{2}$/;
+const EVENT_NO_RE = /^[A-Z][A-Z0-9]*-P\d{2}-\d{2}$/;
 
 function usage() {
   console.log(`用法：node scripts/aiux-check.mjs [任务目录或页面文件] [--profile vue-next|mobile-vue] [--json] [--selfcheck] [--no-selfcheck]
@@ -280,7 +288,7 @@ function makeReporter(html, parsed) {
 function checkCompleteness(spec, rep) {
   const missing = REQUIRED_SECTIONS.filter((key) => !(key in spec));
   if (missing.length) rep.error(1, rep.lineFor(['schema']), `缺章节：${missing.join('、')}`);
-  if (spec.schema !== 'aiux/spec@1') rep.error(1, rep.lineFor(['schema']), 'schema 必须是 aiux/spec@1');
+  if (spec.schema !== 'aiux/spec@2') rep.error(1, rep.lineFor(['schema']), 'schema 必须是 aiux/spec@2');
   if (!isObject(spec.page)) {
     rep.error(1, rep.lineFor(['page']), '缺 page 对象');
   } else {
@@ -303,137 +311,227 @@ function checkCompleteness(spec, rep) {
       if (!isNonEmpty(line)) rep.error(1, rep.lineFor(['summary']), `summary[${index}] 为空`);
     });
   }
-  if (!isObject(spec.s3_page)) {
-    rep.error(1, rep.lineFor(['s3_page']), '缺 s3_page 对象');
-    return;
-  }
-  for (const key of ['goal', 'elements', 'flows', 'states', 'fields', 'actions']) {
-    if (!(key in spec.s3_page)) rep.error(1, rep.lineFor(['s3_page', key]), `缺 s3_page.${key}`);
-  }
-  if (!isNonEmpty(spec.s3_page.goal)) rep.error(1, rep.lineFor(['s3_page', 'goal']), 's3_page.goal 为空');
-  if (!Array.isArray(spec.s3_page.elements) || !spec.s3_page.elements.length) {
-    rep.error(1, rep.lineFor(['s3_page', 'elements']), 's3_page.elements 至少要有一个元素');
-  }
-  if (!Array.isArray(spec.s3_page.fields)) rep.error(1, rep.lineFor(['s3_page', 'fields']), 's3_page.fields 必须是数组');
-  if (!Array.isArray(spec.s3_page.actions)) rep.error(1, rep.lineFor(['s3_page', 'actions']), 's3_page.actions 必须是数组');
-  if (!isObject(spec.s3_page.flows)) rep.error(1, rep.lineFor(['s3_page', 'flows']), '缺 s3_page.flows');
-  if (!Array.isArray(spec.s3_page.flows?.main)) rep.error(1, rep.lineFor(['s3_page', 'flows', 'main']), 'flows.main 必须是数组');
-  if (!Array.isArray(spec.s3_page.flows?.exception)) rep.error(1, rep.lineFor(['s3_page', 'flows', 'exception']), 'flows.exception 必须是数组');
 
-  const s1 = spec.s1_access;
-  if (!isObject(s1)) {
-    rep.error(1, rep.lineFor(['s1_access']), '缺 s1_access 对象');
+  // 页面元信息（B 部分）
+  const meta = spec.meta;
+  if (!isObject(meta)) {
+    rep.error(1, rep.lineFor(['meta']), '缺 meta 对象（页面元信息）');
   } else {
-    for (const key of ['roles', 'matrix', 'roleDiffs']) {
-      if (!Array.isArray(s1[key])) rep.error(1, rep.lineFor(['s1_access', key]), `s1_access.${key} 必须是数组`);
+    for (const field of META_FIELDS) {
+      if (!isNonEmpty(meta[field.key])) {
+        rep.error(1, rep.lineFor(['meta', field.key]), `页面元信息「${field.label}」为空`);
+      }
     }
-    if (Array.isArray(s1.roleDiffs) && !s1.roleDiffs.length) {
-      rep.warn(1, rep.lineFor(['s1_access', 'roleDiffs']), '角色差异为空；没有就写「未提供」');
+    if (isNonEmpty(meta.pageId) && !PAGE_ID_RE.test(meta.pageId)) {
+      rep.error(1, rep.lineFor(['meta', 'pageId']), `页面编号要写成 模块代码-P两位序号（如 ORD-P01），当前是 ${meta.pageId}`);
     }
   }
 
-  const s2 = spec.s2_ia;
-  if (!isObject(s2)) {
-    rep.error(1, rep.lineFor(['s2_ia']), '缺 s2_ia 对象');
+  // A 全局通用规范：只含 A1–A5
+  const global = spec.global;
+  if (!isObject(global)) {
+    rep.error(1, rep.lineFor(['global']), '缺 global 对象（A 全局通用规范）');
   } else {
-    if (!isNonEmpty(s2.position)) rep.error(1, rep.lineFor(['s2_ia', 'position']), 's2_ia.position 为空');
-    if (!Array.isArray(s2.entries)) rep.error(1, rep.lineFor(['s2_ia', 'entries']), 's2_ia.entries 必须是数组');
-    if (!Array.isArray(s2.exits)) rep.error(1, rep.lineFor(['s2_ia', 'exits']), 's2_ia.exits 必须是数组');
-  }
-
-  const s4 = spec.s4_global;
-  if (!isObject(s4)) {
-    rep.error(1, rep.lineFor(['s4_global']), '缺 s4_global 对象');
-  } else {
-    for (const key of Object.keys(GLOBAL_LABELS)) {
-      if (!isNonEmpty(s4[key])) rep.error(1, rep.lineFor(['s4_global', key]), `s4_global.${key} 为空；不涉及也要写原因`);
+    let totalRows = 0;
+    for (const cat of GLOBAL_CATEGORIES) {
+      const rows = global[cat.key];
+      if (!Array.isArray(rows)) {
+        rep.error(1, rep.lineFor(['global', cat.key]), `global.${cat.key}（${cat.code} ${cat.title}）必须是数组`);
+        continue;
+      }
+      rows.forEach((row, index) => {
+        totalRows += 1;
+        const line = rep.lineFor(['global', cat.key]);
+        if (!isObject(row)) {
+          rep.error(1, line, `${cat.code} 第 ${index + 1} 行必须是对象`);
+          return;
+        }
+        for (const key of [cat.firstKey, 'item', 'rule', 'scope']) {
+          if (!isNonEmpty(row[key])) {
+            rep.error(1, line, `${cat.code} 第 ${index + 1} 行缺 ${key}`);
+          }
+        }
+      });
     }
-    if (!Array.isArray(s4.tokenOverrides)) rep.error(1, rep.lineFor(['s4_global', 'tokenOverrides']), 's4_global.tokenOverrides 必须是数组');
+    if (!totalRows) rep.warn(1, rep.lineFor(['global']), 'A 全局通用规范为空；按 A1–A5 补适用于本页的规则');
   }
 
-  const s5 = spec.s5_edge;
-  if (!isObject(s5)) {
-    rep.error(1, rep.lineFor(['s5_edge']), '缺 s5_edge 对象');
+  // 1. 模块清单
+  if (!Array.isArray(spec.modules) || !spec.modules.length) {
+    rep.error(1, rep.lineFor(['modules']), 'modules（1. 模块清单）至少要有一个模块/元素');
   } else {
-    for (const key of Object.keys(EDGE_LABELS)) {
-      if (!isNonEmpty(s5[key])) rep.error(1, rep.lineFor(['s5_edge', key]), `s5_edge.${key} 为空；没有结论就进 openQuestions`);
+    const seen = new Map();
+    spec.modules.forEach((mod, index) => {
+      const line = rep.lineFor(['modules']);
+      if (!isObject(mod)) {
+        rep.error(1, line, `modules[${index}] 必须是对象`);
+        return;
+      }
+      if (!isNonEmpty(mod.no)) rep.error(1, line, `modules[${index}] 缺编号 no`);
+      else {
+        if (!/^\d{2}$/.test(mod.no)) rep.error(1, line, `模块编号要写成两位数字（如 01），当前是 ${mod.no}`);
+        if (seen.has(mod.no)) rep.error(1, line, `模块编号重复：${mod.no}`);
+        else seen.set(mod.no, true);
+      }
+      if (!isNonEmpty(mod.name)) rep.error(1, line, `模块 ${mod.no || index + 1} 缺名称 name`);
+      if (!isNonEmpty(mod.type)) rep.error(1, line, `模块 ${mod.no || index + 1} 缺类型 type`);
+      else if (!MODULE_TYPES.includes(mod.type)) {
+        rep.error(1, line, `模块 ${mod.no || index + 1} 类型不在枚举内：${mod.type}`);
+      }
+      if (!isNonEmpty(mod.desc)) rep.error(1, line, `模块 ${mod.no || index + 1} 缺说明 desc`);
+    });
+  }
+
+  // 2. 交互事件表
+  if (!Array.isArray(spec.events) || !spec.events.length) {
+    rep.error(1, rep.lineFor(['events']), 'events（2. 交互事件表）至少要有一条事件');
+  } else {
+    spec.events.forEach((ev, index) => {
+      const line = rep.lineFor(['events']);
+      if (!isObject(ev)) {
+        rep.error(1, line, `events[${index}] 必须是对象`);
+        return;
+      }
+      const label = ev.no || `events[${index}]`;
+      for (const key of ['no', 'element', 'trigger', 'precondition', 'rule', 'feedback', 'target', 'boundary', 'tracking', 'anchor']) {
+        if (!isNonEmpty(ev[key])) rep.error(1, line, `事件 ${label} 缺 ${key}`);
+      }
+      if (isNonEmpty(ev.trigger) && !EVENT_TRIGGERS.includes(ev.trigger)) {
+        rep.error(1, line, `事件 ${label} 的事件/触发不在枚举内：${ev.trigger}`);
+      }
+    });
+  }
+
+  // 3. 状态清单
+  if (!Array.isArray(spec.states)) {
+    rep.error(1, rep.lineFor(['states']), 'states（3. 状态清单）必须是数组');
+  } else {
+    const names = new Set();
+    spec.states.forEach((st, index) => {
+      const line = rep.lineFor(['states']);
+      if (!isObject(st)) {
+        rep.error(1, line, `states[${index}] 必须是对象`);
+        return;
+      }
+      if (!isNonEmpty(st.name)) rep.error(1, line, `states[${index}] 缺状态名 name`);
+      else if (!STATE_NAMES.includes(st.name)) {
+        rep.error(1, line, `状态名不在枚举内：${st.name}`);
+      } else {
+        names.add(st.name);
+        const expected = STATE_SUFFIX[st.name];
+        if (expected && isNonEmpty(st.suffix) && st.suffix !== expected) {
+          rep.error(1, line, `状态「${st.name}」后缀应为 ${expected}，当前是 ${st.suffix}`);
+        }
+      }
+      for (const key of ['trigger', 'content', 'actions']) {
+        if (!isNonEmpty(st[key])) rep.error(1, line, `状态 ${st.name || index + 1} 缺 ${key}`);
+      }
+    });
+    for (const required of REQUIRED_STATES) {
+      if (!names.has(required)) {
+        rep.error(4, rep.lineFor(['states']), `状态清单缺「${required}」；模板要求至少覆盖默认、加载中、空态、失败`);
+      }
     }
   }
 
-  const s6 = spec.s6_tracking;
-  if (!isObject(s6)) {
-    rep.error(1, rep.lineFor(['s6_tracking']), '缺 s6_tracking 对象');
-  } else if (!Array.isArray(s6.events)) {
-    rep.error(1, rep.lineFor(['s6_tracking', 'events']), 's6_tracking.events 必须是数组');
-  }
-
-  const s7 = spec.s7_i18n;
-  if (!isObject(s7)) {
-    rep.error(1, rep.lineFor(['s7_i18n']), '缺 s7_i18n 对象');
+  // 4. 表单与校验（空数组表示整节省略）
+  if (!Array.isArray(spec.forms)) {
+    rep.error(1, rep.lineFor(['forms']), 'forms（4. 表单与校验）必须是数组；无表单写 []');
   } else {
-    for (const key of Object.keys(I18N_LABELS)) {
-      if (!isNonEmpty(s7[key])) rep.error(1, rep.lineFor(['s7_i18n', key]), `s7_i18n.${key} 为空；不涉及也要写原因`);
-    }
+    spec.forms.forEach((form, index) => {
+      const line = rep.lineFor(['forms']);
+      if (!isObject(form)) {
+        rep.error(1, line, `forms[${index}] 必须是对象`);
+        return;
+      }
+      for (const key of ['field', 'type', 'required', 'limit', 'trigger', 'message']) {
+        if (!isNonEmpty(form[key])) rep.error(1, line, `表单第 ${index + 1} 行缺 ${key}`);
+      }
+      if (isNonEmpty(form.type) && !FORM_TYPES.includes(form.type)) {
+        rep.error(1, line, `表单字段 ${form.field || index + 1} 类型不在枚举内：${form.type}`);
+      }
+      if (isNonEmpty(form.required) && !['是', '否'].includes(form.required)) {
+        rep.error(1, line, `表单字段 ${form.field || index + 1} 必填只能写「是」或「否」`);
+      }
+    });
   }
 
+  // 5. 异常与边界（空数组表示整节省略）
+  if (!Array.isArray(spec.exceptions)) {
+    rep.error(1, rep.lineFor(['exceptions']), 'exceptions（5. 异常与边界）必须是数组；无内容写 []');
+  } else {
+    spec.exceptions.forEach((ex, index) => {
+      const line = rep.lineFor(['exceptions']);
+      if (!isObject(ex)) {
+        rep.error(1, line, `exceptions[${index}] 必须是对象`);
+        return;
+      }
+      for (const key of ['category', 'scene', 'rule']) {
+        if (!isNonEmpty(ex[key])) rep.error(1, line, `异常第 ${index + 1} 行缺 ${key}`);
+      }
+      if (isNonEmpty(ex.category) && !EXCEPTION_CATEGORIES.includes(ex.category)) {
+        rep.error(1, line, `异常类别不在枚举内：${ex.category}`);
+      }
+    });
+  }
+
+  if (spec.tokenOverrides !== undefined && !Array.isArray(spec.tokenOverrides)) {
+    rep.error(1, rep.lineFor(['tokenOverrides']), 'tokenOverrides 必须是数组');
+  }
   if (!Array.isArray(spec.openQuestions)) rep.error(1, rep.lineFor(['openQuestions']), 'openQuestions 必须是数组');
 }
 
-function checkFlows(spec, anchors, rep) {
-  const flows = spec.s3_page?.flows;
-  if (!isObject(flows)) return [];
-  const main = Array.isArray(flows.main) ? flows.main : [];
-  const exception = Array.isArray(flows.exception) ? flows.exception : [];
-  const items = [
-    ...main.map((item) => ({ item, group: 'main' })),
-    ...exception.map((item) => ({ item, group: 'exception' })),
-  ];
-  if (!items.length) {
-    rep.warn(2, rep.lineFor(['s3_page', 'flows']), '主流程和异常流程都是空的；确认这一页真的没有交互');
+function checkModuleAnchors(spec, anchors, rep) {
+  if (!Array.isArray(spec.modules)) return;
+  for (const mod of spec.modules) {
+    if (!isObject(mod) || !isNonEmpty(mod.anchor)) continue;
+    const line = rep.lineFor(['modules']);
+    if (/^[#.[]/.test(mod.anchor)) {
+      rep.error(3, line, `模块 ${mod.no || ''} 的 anchor 只写 data-aiux 的值，不要带 # 或选择器：${mod.anchor}`);
+    } else if (!anchors.has(mod.anchor)) {
+      rep.error(3, line, `锚点不可达：找不到 data-aiux="${mod.anchor}"`);
+    }
+  }
+}
+
+function checkEvents(spec, anchors, rep) {
+  const events = Array.isArray(spec.events) ? spec.events : [];
+  if (!events.length) {
+    rep.error(2, rep.lineFor(['events']), '交互事件表为空；确认这一页真的没有交互');
+    return [];
   }
   const ids = new Map();
-  for (const { item, group } of items) {
+  const pageId = isNonEmpty(spec.meta?.pageId) ? spec.meta.pageId : '';
+  for (const item of events) {
     if (!isObject(item)) {
-      rep.error(2, rep.lineFor(['s3_page', 'flows', group]), '交互条目必须是对象');
+      rep.error(2, rep.lineFor(['events']), '交互事件必须是对象');
       continue;
     }
-    const idLine = isNonEmpty(item.id) ? rep.lineFor([item.id]) : rep.lineFor(['s3_page', 'flows', group]);
-    if (!isNonEmpty(item.id)) rep.error(2, idLine, '交互条目缺 id');
-    if (!isNonEmpty(item.text)) rep.error(2, idLine, `交互条目 ${item.id || '(无 id)'} 缺 text`);
-    if (!isNonEmpty(item.anchor)) rep.error(2, idLine, `交互条目 ${item.id || '(无 id)'} 缺 anchor`);
-    if (isNonEmpty(item.id)) {
-      if (ids.has(item.id)) rep.error(2, idLine, `交互 id 重复：${item.id}`);
-      else ids.set(item.id, true);
-      if (!/^I-\d{2,}$/.test(item.id)) {
-        rep.warn(2, idLine, `交互 id 建议用 I-01 这种格式，当前是 ${item.id}`);
+    const noLine = isNonEmpty(item.no) ? rep.lineFor([item.no]) : rep.lineFor(['events']);
+    if (!isNonEmpty(item.no)) rep.error(2, noLine, '交互事件缺编号 no');
+    else {
+      if (ids.has(item.no)) rep.error(2, noLine, `事件编号重复：${item.no}`);
+      else ids.set(item.no, true);
+      if (!EVENT_NO_RE.test(item.no)) {
+        rep.error(2, noLine, `事件编号要写成 页面编号-两位序号（如 ORD-P03-01），当前是 ${item.no}`);
+      } else if (pageId && !item.no.startsWith(`${pageId}-`)) {
+        rep.error(2, noLine, `事件编号 ${item.no} 与页面编号 ${pageId} 不一致`);
       }
     }
     if (isNonEmpty(item.anchor)) {
       if (/^[#.[]/.test(item.anchor)) {
-        rep.error(3, idLine, `anchor 只写 data-aiux 的值，不要带 # 或选择器：${item.anchor}`);
+        rep.error(3, noLine, `anchor 只写 data-aiux 的值，不要带 # 或选择器：${item.anchor}`);
       } else if (!anchors.has(item.anchor)) {
-        rep.error(3, idLine, `锚点不可达：找不到 data-aiux="${item.anchor}"`);
+        rep.error(3, noLine, `锚点不可达：找不到 data-aiux="${item.anchor}"`);
       }
     }
-    if (isNonEmpty(item.text) && /^示例[:：]/.test(item.text)) {
-      rep.warn(11, idLine, '这条还是骨架示例文案，替换成真实交互');
+    if (isNonEmpty(item.rule) && /^示例[:：]/.test(item.rule)) {
+      rep.warn(11, noLine, '这条还是骨架示例文案，替换成真实交互');
     }
   }
-  return items.map((x) => x.item);
+  return events;
 }
 
-function checkStates(spec, rep) {
-  const states = spec.s3_page?.states;
-  if (!isObject(states)) {
-    rep.error(1, rep.lineFor(['s3_page', 'states']), '缺 s3_page.states');
-    return;
-  }
-  for (const key of Object.keys(STATE_LABELS)) {
-    if (!isNonEmpty(states[key])) {
-      rep.error(4, rep.lineFor(['s3_page', 'states', key]), `状态 ${STATE_LABELS[key]} 为空；不涉及也要写原因`);
-    }
-  }
-}
 
 function checkTagsAndCss(html, spec, refs, anchors, rep, profile) {
   const markup = maskNonMarkup(html);
@@ -586,13 +684,13 @@ function checkTagsAndCss(html, spec, refs, anchors, rep, profile) {
   }
 
   // token 覆写登记
-  const overrideItems = Array.isArray(spec.s4_global?.tokenOverrides) ? spec.s4_global.tokenOverrides : [];
+  const overrideItems = Array.isArray(spec.tokenOverrides) ? spec.tokenOverrides : [];
   const registered = new Set(overrideItems.map((x) => x && x.token).filter(Boolean));
   for (const [token, line] of definedTokens) {
-    if (!registered.has(token)) rep.warn(7, line, `token 覆写 ${token} 没有登记到 s4_global.tokenOverrides`);
+    if (!registered.has(token)) rep.warn(7, line, `token 覆写 ${token} 没有登记到 tokenOverrides`);
   }
   for (const token of registered) {
-    if (!definedTokens.has(token)) rep.warn(7, rep.lineFor(['s4_global', 'tokenOverrides']), `登记了 ${token}，但页面样式里没有覆写`);
+    if (!definedTokens.has(token)) rep.warn(7, rep.lineFor(['tokenOverrides']), `登记了 ${token}，但页面样式里没有覆写`);
   }
 
   // MCP 追溯
@@ -665,6 +763,18 @@ function checkPage(file, root, refs, options) {
     rep.error(11, rep.lineFor(first.path.split('.').filter((x) => !x.includes('['))), `仍是占位内容：${shown}${more}`);
   }
 
+  // 模板口径：不写「同上」「同前」；不写模糊词
+  const vague = flattenStrings(spec).filter(({ value }) => /(^|[。；;，,\s])(同上|同前)([。；;，,\s]|$)/.test(value));
+  if (vague.length) {
+    const shown = vague.slice(0, 5).map((x) => x.path).join('、');
+    rep.warn(11, rep.lineFor(vague[0].path.split('.').filter((x) => !x.includes('['))), `出现「同上/同前」；每页独立成文，请写全：${shown}`);
+  }
+  const fuzzy = flattenStrings(spec).filter(({ value }) => /适当|合理设计|较快|一段时间/.test(value));
+  if (fuzzy.length) {
+    const shown = fuzzy.slice(0, 5).map((x) => x.path).join('、');
+    rep.warn(11, rep.lineFor(fuzzy[0].path.split('.').filter((x) => !x.includes('['))), `出现模糊写法（适当/合理/较快/一段时间）；改成具体条件与数值：${shown}`);
+  }
+
   checkCompleteness(spec, rep);
 
   const anchors = new Map();
@@ -672,8 +782,8 @@ function checkPage(file, root, refs, options) {
   base.usedTags = tagInfo.usedTags;
   base.usedIcons = tagInfo.usedIcons;
 
-  checkStates(spec, rep);
-  checkFlows(spec, anchors, rep);
+  checkModuleAnchors(spec, anchors, rep);
+  checkEvents(spec, anchors, rep);
 
   if (options.isTaskRoot && spec.page?.file && spec.page.file !== rel) {
     rep.warn(1, rep.lineFor(['page', 'file']), `page.file 写的是 ${spec.page.file}，实际是 ${rel}`);
@@ -729,21 +839,25 @@ function buildSelfCheck(pages, refs, root, profile) {
 
   for (const p of okPages) {
     const spec = p.spec;
-    const flows = spec.s3_page?.flows || {};
-    const allFlows = [...(flows.main || []), ...(flows.exception || [])];
-    for (const item of allFlows) {
-      a.push(`${p.page} · ${item.id} ${item.text}（${p.file}#${item.anchor}）`);
+    const events = Array.isArray(spec.events) ? spec.events : [];
+    for (const item of events) {
+      a.push(`${p.page} · ${item.no} ${item.element}：${item.rule}（${p.file}#${item.anchor}）`);
     }
-    if (!allFlows.length) a.push(`${p.page} · 无交互条目（确认）`);
+    if (!events.length) a.push(`${p.page} · 无交互事件（确认）`);
 
-    for (const key of Object.keys(STATE_LABELS)) {
-      b.push(`${p.page} · ${STATE_LABELS[key]}：${spec.s3_page?.states?.[key] || '未填写'}`);
+    const states = Array.isArray(spec.states) ? spec.states : [];
+    for (const st of states) {
+      b.push(`${p.page} · ${st.name}：${st.trigger} → ${st.content}（可操作：${st.actions}）`);
+    }
+    const exceptions = Array.isArray(spec.exceptions) ? spec.exceptions : [];
+    for (const ex of exceptions) {
+      b.push(`${p.page} · 异常·${ex.category}·${ex.scene}：${ex.rule}`);
     }
 
     const names = usedComponentNames(p.usedTags, refs);
     c.push(`${p.page} · 组件：${names.length ? names.join(' / ') : '未使用 TDesign 组件'}（均经 MCP 查询）`);
     c.push(`${p.page} · 无裸控件、无第二套组件库、无硬编码颜色/字号/圆角/阴影/边框`);
-    const overrides = Array.isArray(spec.s4_global?.tokenOverrides) ? spec.s4_global.tokenOverrides : [];
+    const overrides = Array.isArray(spec.tokenOverrides) ? spec.tokenOverrides : [];
     if (overrides.length) {
       c.push(`${p.page} · token 覆写：${overrides.map((x) => `${x.token}=${x.value}`).join('；')}`);
     }
@@ -752,29 +866,25 @@ function buildSelfCheck(pages, refs, root, profile) {
       c.push(`${p.page} · TDesign 缺口已登记：${gaps.map((x) => x.gap).join('；')}`);
     }
 
-    const a11y = spec.s7_i18n?.a11y || '未提供';
-    d.push(`${p.page} · 键盘可达、焦点顺序、焦点可见（${a11y}）`);
+    // D 热区与可访问性 / E 适配与动效：来自 A5
+    const a5 = globalRows(spec.global, GLOBAL_CATEGORIES[4]);
+    const hotspotRows = a5.filter((r) => /热区|无障碍|可访问|焦点|读屏/.test(`${r.first}${r.item}${r.rule}`));
+    if (hotspotRows.length) hotspotRows.forEach((r) => d.push(`${p.page} · ${r.first}·${r.item}：${r.rule}`));
+    else d.push(`${p.page} · 热区规则：未提供（按 A5 补充）`);
     d.push(`${p.page} · 图标有替代文本；t-icon 已确认存在`);
     if (profile.id === 'mobile-vue') {
       d.push(`${p.page} · 点击目标 ≥ 44px；不依赖 hover；安全区适配`);
     }
 
-    const responsive = spec.s7_i18n?.responsive || '';
-    const normalize = (text) => String(text).replace(/[。.\s]/g, '');
-    const covered = responsive && (
-      normalize(profile.adaptation).includes(normalize(responsive)) ||
-      normalize(responsive).includes(normalize(profile.adaptation))
-    );
-    const extraResponsive = responsive && !covered ? `（${responsive}）` : '';
-    e.push(`${p.page} · ${profile.adaptation}${extraResponsive}`);
+    const adaptRows = a5.filter((r) => /适配|动效|断点|多端|横竖屏/.test(`${r.first}${r.item}${r.rule}`));
+    if (adaptRows.length) adaptRows.forEach((r) => e.push(`${p.page} · ${r.first}·${r.item}：${r.rule}`));
+    e.push(`${p.page} · 基础适配：${profile.adaptation}`);
 
-    const fields = Array.isArray(spec.s3_page?.fields) ? spec.s3_page.fields : [];
-    const messages = fields.map((x) => x.message).filter(Boolean);
-    f.push(`${p.page} · 错误文案：${messages.length ? messages.join('；') : '未提供（有校验就要补文案）'}`);
-    const events = Array.isArray(spec.s6_tracking?.events) ? spec.s6_tracking.events : [];
-    f.push(`${p.page} · 埋点：${events.length ? events.map((x) => `${x.name} ← ${x.trigger}`).join('；') : '未提供'}`);
-    const apiFields = fields.filter((x) => /前端|接口|联调/.test(x.status || ''));
-    if (apiFields.length) f.push(`〔联调项〕${p.page} · 字段：${apiFields.map((x) => x.name).join('、')}`);
+    const forms = Array.isArray(spec.forms) ? spec.forms : [];
+    const messages = forms.map((x) => x.message).filter(Boolean);
+    f.push(`${p.page} · 错误文案：${messages.length ? messages.join('；') : (forms.length ? '未提供（有校验就要补文案）' : '无表单')}`);
+    const trackings = [...new Set(events.map((x) => x.tracking).filter((x) => isNonEmpty(x) && !/^【待确认/.test(x)))];
+    f.push(`${p.page} · 埋点：${trackings.length ? trackings.join('；') : '【待确认：埋点方案】'}`);
 
     const questions = Array.isArray(spec.openQuestions) ? spec.openQuestions : [];
     for (const q of questions) {
@@ -785,12 +895,12 @@ function buildSelfCheck(pages, refs, root, profile) {
     }
   }
 
-  group('A 交互与锚点', a);
-  group('B 状态六态', b);
+  group('A 交互事件与锚点', a);
+  group('B 状态与异常', b);
   group('C 组件与 token', c);
-  group('D 可访问性', d);
-  group('E 适配', e);
-  group('F 文案与埋点', f);
+  group('D 热区与可访问性', d);
+  group('E 适配与动效', e);
+  group('F 表单、文案与埋点', f);
 
   lines.push('## G 待确认项');
   lines.push('');
